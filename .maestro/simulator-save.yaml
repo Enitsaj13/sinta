@@ -1,0 +1,13 @@
+appId: com.antinho.sinta
+---
+- assertVisible: Review shots
+- tapOn: "Preview print.*"
+- tapOn: Save image
+- tapOn:
+    text: "Allow|Allow Access|Allow Adding Photos Only|Allow Access to Add Photos Only"
+    optional: true
+- assertVisible: Saved to Photos
+- tapOn: Back to Review
+- tapOn: "Preview print.*"
+- assertVisible: Free print used today
+- tapOn: Back to Review

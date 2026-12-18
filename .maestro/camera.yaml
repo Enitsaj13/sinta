@@ -1,0 +1,14 @@
+appId: com.antinho.sinta
+---
+- assertVisible: Velvet after capture
+- tapOn: Start Trio
+- extendedWaitUntil:
+    visible: Review shots
+    timeout: 60000
+- runFlow: review.yaml
+- tapOn: Retake
+- tapOn: Capture replacement
+- extendedWaitUntil:
+    visible: Review shots
+    timeout: 30000
+- assertVisible: ".*Walnut.*"

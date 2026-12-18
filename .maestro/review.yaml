@@ -1,0 +1,24 @@
+appId: com.antinho.sinta
+---
+- extendedWaitUntil:
+    visible: Review shots
+    timeout: 30000
+- tapOn: Shot 3
+- tapOn: Move left
+- assertVisible: Move right
+- tapOn: Backdrop
+- tapOn: Walnut
+- tapOn: Use Walnut
+- assertVisible: ".*Walnut.*"
+- tapOn: Film
+- tapOn: Noir
+- tapOn: Use Noir
+- assertVisible: ".*Noir film.*"
+- tapOn: Film
+- tapOn: Velvet
+- tapOn: Use Velvet
+- assertVisible: ".*Velvet film.*"
+- tapOn: "Preview print.*"
+- assertVisible: Save image
+- tapOn: Back to Review
+- assertVisible: Review shots

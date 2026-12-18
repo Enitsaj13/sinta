@@ -1,0 +1,20 @@
+appId: com.antinho.sinta
+---
+- assertVisible: Review shots
+- tapOn: "Preview print.*"
+- tapOn: Save image
+- tapOn:
+    text: "Don.*Allow"
+    optional: true
+- assertVisible: Open Settings
+- assertVisible: Save image
+- tapOn: Back to Review
+- assertNotVisible: Open Settings
+- assertVisible: Review shots
+- tapOn: Retake
+- tapOn:
+    text: "Don.*Allow"
+    optional: true
+- tapOn: Cancel retake
+- assertVisible: Review shots
+- assertVisible: Shot 3
