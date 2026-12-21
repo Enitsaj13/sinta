@@ -11,7 +11,7 @@ if [[ -e "$root/Sinta-v1" ]]; then
 fi
 scratch="$(mktemp -d)"
 trap 'rm -f "$scratch/seed"; rmdir "$scratch"' EXIT
-xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios16.4-simulator \
+xcrun --sdk iphonesimulator swiftc -D SINTA_FIXTURES -target arm64-apple-ios17.0-simulator \
   -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
-  modules/sinta-imaging/ios/{DevelopmentLooks,Draft,Renderer}.swift scripts/MakeFixture.swift -o "$scratch/seed"
-xcrun simctl spawn "$device" "$scratch/seed" "$root"
+  modules/sinta-imaging/ios/{FilmLooks,Draft,Renderer,Exports}.swift scripts/MakeFixture.swift -o "$scratch/seed"
+xcrun simctl spawn "$device" "$scratch/seed" "$root" "$PWD/modules/sinta-imaging/ios/Looks"

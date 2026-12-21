@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreImage
 import MetalKit
+import UIKit
 
 // The output delegate queue is the only owner of live processing. No still processing runs here.
 final class Preview: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
@@ -18,27 +19,32 @@ final class Preview: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     super.init()
   }
   private let slots = DispatchSemaphore(value: 2)
-  private var targets = [Int: CAMetalLayer]()
+  private weak var target: CAMetalLayer?
   private var film = Film.velvet
   private var mirror = false
-  private var frame = 0
+  private var presented = 0
+  private var epoch = 0
   private var dropped = 0
   private var started = CACurrentMediaTime()
   func attach(_ layer: CAMetalLayer, index: Int, visible: Bool) {
     queue.async {
-      self.targets = self.targets.filter { $0.value !== layer }
-      if visible { self.targets[index] = layer }
+      if visible && index == -1 {
+        self.target = layer
+      } else if self.target === layer {
+        self.target = nil
+      }
     }
   }
   func configure(_ film: Film, _ mirror: Bool, reset: Bool = false) {
     queue.async {
+      if reset || self.film != film {
+        self.epoch += 1
+        self.presented = 0
+        self.dropped = 0
+        self.started = 0
+      }
       self.film = film
       self.mirror = mirror
-      if reset {
-        self.frame = 0
-        self.dropped = 0
-        self.started = CACurrentMediaTime()
-      }
     }
   }
   func captureOutput(
@@ -51,43 +57,52 @@ final class Preview: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
     from connection: AVCaptureConnection
   ) {
-    guard let pixel = CMSampleBufferGetImageBuffer(sampleBuffer), targets[-1] != nil else { return }
+    guard let pixel = CMSampleBufferGetImageBuffer(sampleBuffer), let layer = target else { return }
     guard slots.wait(timeout: .now()) == .success else {
       dropped += 1
       return
     }
-    guard let command = commands?.makeCommandBuffer() else {
+    guard let command = commands?.makeCommandBuffer(), let drawable = layer.nextDrawable() else {
+      dropped += 1
       slots.signal()
       return
     }
     command.addCompletedHandler { [slots] _ in slots.signal() }
     let natural = CIImage(cvPixelBuffer: pixel)
-    let thumbnailIndex = frame % 9
-    for (index, layer) in targets {
-      guard index == -1 || (Film.allCases.indices.contains(index) && thumbnailIndex == index),
-        let drawable = layer.nextDrawable()
-      else { continue }
-      let pose = natural.fitPose(mirror: mirror, width: CGFloat(drawable.texture.width))
-      let graded = DevelopmentLooks.grade(pose, index == -1 ? film : Film.allCases[index])
-      let destination = CIRenderDestination(mtlTexture: drawable.texture, commandBuffer: command)
-      destination.colorSpace = Renderer.rgb
-      // Metal presents the first row at the top, while Core Image uses a lower-left origin.
-      destination.isFlipped = true
-      do { _ = try context.startTask(toRender: graded, to: destination) } catch {
-        dropped += 1
-        continue
-      }
+    let pose = natural.fitPose(mirror: mirror, width: CGFloat(drawable.texture.width))
+    let graded = FilmLooks.grade(pose, film)
+    let destination = CIRenderDestination(mtlTexture: drawable.texture, commandBuffer: command)
+    destination.colorSpace = Renderer.rgb
+    destination.isFlipped = true
+    do {
+      _ = try context.startTask(toRender: graded, to: destination)
+      #if DEBUG && !targetEnvironment(simulator)
+        let token = epoch
+        drawable.addPresentedHandler { [weak self] result in
+          let time = result.presentedTime
+          guard let self, time > 0 else { return }
+          self.queue.async {
+            guard token == self.epoch else { return }
+            if self.started == 0 {
+              self.started = time
+              return
+            }
+            self.presented += 1
+            let elapsed = time - self.started
+            if elapsed >= 60 {
+              print(
+                "Sinta preview", self.film.rawValue, "presented fps",
+                Double(self.presented) / elapsed, "dropped", self.dropped)
+              self.started = time
+              self.presented = 0
+              self.dropped = 0
+            }
+          }
+        }
+      #endif
       command.present(drawable)
-      if index == -1 { frame += 1 }
-    }
+    } catch { dropped += 1 }
     command.commit()
-    #if DEBUG
-      if frame > 0 && frame % 300 == 0 {
-        print(
-          "Sinta preview submitted fps", Double(frame) / (CACurrentMediaTime() - started),
-          "dropped", dropped)
-      }
-    #endif
   }
 }
 
@@ -116,18 +131,32 @@ private final class PhotoReceiver: NSObject, AVCapturePhotoCaptureDelegate {
   }
 }
 
-final class Camera {
+protocol CameraSource: AnyObject {
+  var session: AVCaptureSession? { get }
+  var supportsRearFlash: Bool { get }
+  var rearFlashAvailable: Bool { get }
+  func start(position: AVCaptureDevice.Position, interrupted: @escaping () -> Void) throws
+  func capture(rearFlash: Bool, _ callback: @escaping (Data?, Double) -> Void)
+  func stop()
+}
+
+final class Camera: CameraSource {
   private(set) var session: AVCaptureSession?
+  private var device: AVCaptureDevice?
+  var supportsRearFlash: Bool {
+    device?.position == .back && device?.hasFlash == true
+      && output?.supportedFlashModes.contains(.on) == true
+  }
+  var rearFlashAvailable: Bool { supportsRearFlash && device?.isFlashAvailable == true }
   private var output: AVCapturePhotoOutput?
   private var receiver: PhotoReceiver?
   private var observers = [NSObjectProtocol]()
-  func start(interrupted: @escaping () -> Void) throws {
-    if session?.isRunning == true { return }
+  func start(position: AVCaptureDevice.Position, interrupted: @escaping () -> Void) throws {
     stop()
     guard Preview.shared.device != nil,
       let device = AVCaptureDevice.default(
         .builtInWideAngleCamera,
-        for: .video, position: .front)
+        for: .video, position: position)
     else { throw Fault.camera }
     let input = try AVCaptureDeviceInput(device: device)
     let session = AVCaptureSession()
@@ -148,11 +177,8 @@ final class Camera {
         connection.automaticallyAdjustsVideoMirroring = false
         connection.isVideoMirrored = false
       }
-      if #available(iOS 17, *), connection.isVideoRotationAngleSupported(90) {
-        connection.videoRotationAngle = 90
-      } else if connection.isVideoOrientationSupported {
-        connection.videoOrientation = .portrait
-      }
+      guard connection.isVideoRotationAngleSupported(90) else { throw Fault.camera }
+      connection.videoRotationAngle = 90
     }
     if let maximum = device.activeFormat.supportedMaxPhotoDimensions.last {
       still.maxPhotoDimensions = maximum
@@ -167,6 +193,7 @@ final class Camera {
       device.unlockForConfiguration()
     }
     self.session = session
+    self.device = device
     output = still
     for name in [
       AVCaptureSession.wasInterruptedNotification, AVCaptureSession.runtimeErrorNotification,
@@ -182,12 +209,14 @@ final class Camera {
       throw Fault.camera
     }
   }
-  func capture(_ callback: @escaping (Data?, Double) -> Void) {
+  func capture(rearFlash: Bool, _ callback: @escaping (Data?, Double) -> Void) {
     guard let output, session?.isRunning == true else {
       callback(nil, 0)
       return
     }
     let settings = AVCapturePhotoSettings()
+    // Flash belongs to this still only. The preview never uses the torch.
+    if rearFlash && supportsRearFlash { settings.flashMode = .on }
     settings.maxPhotoDimensions = output.maxPhotoDimensions
     settings.photoQualityPrioritization = .quality
     let receiver = PhotoReceiver(callback)
@@ -200,7 +229,62 @@ final class Camera {
     session?.stopRunning()
     Preview.shared.queue.sync {}
     session = nil
+    device = nil
     output = nil
     receiver = nil
+  }
+}
+
+// Owned by the main thread. Never keep a window or its old brightness across exposures.
+@MainActor
+final class ScreenLight: NSObject {
+  static let shared = ScreenLight()
+  private weak var screen: UIScreen?
+  private var initial: CGFloat?
+  private var panel: UIView?
+  private var timeout: DispatchWorkItem?
+
+  override init() {
+    super.init()
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(restore),
+      name: UIApplication.willResignActiveNotification, object: nil)
+  }
+
+  func illuminate() {
+    guard UIApplication.shared.applicationState == .active,
+      let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+        .first(where: { $0.activationState == .foregroundActive }),
+      let window = scene.keyWindow
+    else { return }
+    illuminate(in: window)
+  }
+
+  func illuminate(in window: UIWindow) {
+    restore()
+    screen = window.windowScene?.screen
+    initial = screen?.brightness
+    let light = UIView(frame: window.bounds)
+    light.isUserInteractionEnabled = false
+    light.accessibilityElementsHidden = true
+    light.backgroundColor = UIColor(red: 1, green: 0.97, blue: 0.91, alpha: 0.96)
+    light.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    window.addSubview(light)
+    panel = light
+    screen?.brightness = 1
+    // A lost camera callback must never strand the user behind an illuminated screen.
+    let fallback = DispatchWorkItem { [weak self] in self?.restore() }
+    timeout = fallback
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: fallback)
+  }
+
+  @objc func restore() {
+    timeout?.cancel()
+    timeout = nil
+    if let initial { screen?.brightness = initial }
+    panel?.removeFromSuperview()
+    panel = nil
+    initial = nil
+    screen = nil
   }
 }

@@ -72,6 +72,61 @@ final class CoreTests: XCTestCase {
     try vault.write(Data([0]), draft.shots[0].mask)
     XCTAssertThrowsError(try renderer.printStrip(draft))
   }
+
+  func testLegacyDraftRefreshesCompositesWithoutNewMasksOrExports() throws {
+    var old = Draft()
+    old.shots = try [fixture(), fixture(), fixture()]
+    old.film = .sepia
+    old.selected = 2
+    old.ready = true
+    old.compositeRevision = nil  // Pre-update JSON has no revision key.
+    for shot in old.shots {
+      try renderer.develop(shot, draft: old) { XCTFail("Unexpected Vision request") }
+    }
+    try vault.save(Ledger(draft: old, exportedDays: ["today"]))
+    var restored = try vault.load()
+    XCTAssertNil(restored.draft.compositeRevision)
+    let job = try DevelopmentJob(restored.draft, replacement: nil, allowVision: false)
+    XCTAssertEqual(job.slots, [0, 1, 2])
+    XCTAssertFalse(job.visionAllowed)
+    for shot in old.shots {
+      XCTAssertTrue(old.composite(shot).hasSuffix("-v1.png"))
+      XCTAssertFalse(renderer.validComposite(job.recipe, shot))
+      let files = [shot.original, shot.mask].map { vault.url($0) }
+      let before = try files.map { try Data(contentsOf: $0) }
+      try renderer.develop(shot, draft: job.recipe) { XCTFail("Unexpected Vision request") }
+      XCTAssertTrue(renderer.validComposite(old, shot))
+      XCTAssertTrue(renderer.validComposite(job.recipe, shot))
+      XCTAssertEqual(try files.map { try Data(contentsOf: $0) }, before)
+    }
+    let strip = try renderer.printStrip(job.recipe)
+    restored.draft = job.recipe
+    try vault.save(restored)
+    vault.clean(except: job.recipe, strip: strip)
+    old.compositeRevision = Draft.currentCompositeRevision
+    XCTAssertEqual(try vault.load().draft, old)
+    XCTAssertEqual(try vault.load().exportedDays, ["today"])
+  }
+  func testDuoRecoveryAndSignedOutput() throws {
+    var draft = Draft()
+    draft.layoutID = .duo
+    draft.wall = .walnut
+    draft.shots = try [fixture()]
+    try vault.save(Ledger(draft: draft))
+    var saved = try vault.load().draft
+    XCTAssertFalse(saved.complete)
+    XCTAssertThrowsError(try renderer.printStrip(saved))
+    saved.shots.append(try fixture())
+    saved.ready = true
+    for shot in saved.shots {
+      try renderer.develop(shot, draft: saved) { XCTFail("Cached masks must bypass Vision") }
+    }
+    let png = try XCTUnwrap(vault.image(renderer.printStrip(saved)))
+    XCTAssertEqual(png.width, 421)
+    XCTAssertEqual(png.height, 1080)
+    XCTAssertEqual(saved.wall, .walnut)
+  }
+
   func testAllowance() {
     var state = Ledger()
     state.confirm(day: "today", success: false)
@@ -115,7 +170,7 @@ final class CoreTests: XCTestCase {
     var passes = 0
     let engine = Renderer(vault, context: CIContext()) { image, film in
       passes += 1
-      return DevelopmentLooks.grade(image, film)
+      return FilmLooks.grade(image, film)
     }
     let draft = Draft()
     try engine.develop(shot, draft: draft) { XCTFail("Unexpected Vision request") }
