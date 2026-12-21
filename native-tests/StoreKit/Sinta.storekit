@@ -1,0 +1,20 @@
+{
+  "identifier": "AB2E4B87-7520-43CE-9F26-B315C10C3F0A",
+  "nonRenewingSubscriptions": [],
+  "products": [{
+    "displayPrice": "199.00",
+    "familyShareable": false,
+    "internalID": "820000001",
+    "localizations": [{
+      "description": "All Sinta looks, custom prints and unlimited HD exports.",
+      "displayName": "Sinta Pro Lifetime",
+      "locale": "en_US"
+    }],
+    "productID": "com.antinho.sinta.pro.lifetime",
+    "referenceName": "Sinta Pro Lifetime",
+    "type": "NonConsumable"
+  }],
+  "settings": { "_failTransactionsEnabled": false, "_locale": "en_US", "_storefront": "PHL", "_storeKitErrors": [] },
+  "subscriptionGroups": [],
+  "version": { "major": 3, "minor": 0 }
+}
