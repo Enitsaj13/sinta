@@ -1,0 +1,46 @@
+# A fresh simulator with the development client connected. No camera frames required.
+appId: com.antinho.sinta
+---
+- assertVisible: Step inside
+- tapOn: Step inside
+- assertVisible: Three little poses
+- tapOn: Next
+- assertVisible: Your photos stay yours
+- tapOn:
+    text: "Privacy controls"
+    retryTapIfNoChange: true
+- assertVisible: Remember last film
+- tapOn: Remember last film
+- tapOn: Done
+- tapOn: Continue
+- assertVisible: "Ready for a close-up.*"
+- tapOn: Enable camera
+- tapOn:
+    text: "Don.*Allow"
+    optional: true
+- assertVisible: Camera access is off
+- assertVisible: Open Settings
+- tapOn:
+    text: Settings
+    retryTapIfNoChange: true
+- tapOn: Sinta info
+- assertVisible: About Sinta
+- assertVisible: How backdrops work
+- assertVisible: Your free export
+- scrollUntilVisible:
+    element: Done
+    direction: DOWN
+- assertVisible: Photo privacy
+- tapOn: Done
+- assertVisible: Settings
+- tapOn: Timer
+- tapOn: 5 seconds
+- tapOn: Screen flash
+- tapOn: Mirror shots
+- scrollUntilVisible:
+    element: How to use Sinta
+    direction: DOWN
+- tapOn: How to use Sinta
+- assertVisible: Three little poses
+- tapOn: Back to settings
+- assertVisible: Privacy & storage
