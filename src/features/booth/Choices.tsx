@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { color, font, type } from '../../theme/tokens'
+import { color, font } from '../../theme/tokens'
 import { layouts, type Layout } from '../../domain/catalog'
 import { Tag } from '../../ui/Artwork'
 
@@ -18,13 +18,16 @@ export function Diagram({ id }: { id: Layout }) {
   )
 }
 
+export function ChoiceName({ name, selected }: { name: string; selected: boolean }) {
+  return <Text style={[s.name, selected && s.selected]}>{name}</Text>
+}
+
 export function Choice({
   selected,
   locked,
   name,
   label,
   press,
-  paper,
   children,
 }: {
   selected: boolean
@@ -32,7 +35,6 @@ export function Choice({
   name: string
   label: string
   press: () => void
-  paper?: boolean
   children: ReactNode
 }) {
   return (
@@ -49,9 +51,7 @@ export function Choice({
           <Tag />
         </View>
       )}
-      <Text style={[s.name, paper && s.book, selected && s.selected, selected && paper && s.logo]}>
-        {name}
-      </Text>
+      <ChoiceName name={name} selected={selected} />
     </Pressable>
   )
 }
@@ -106,7 +106,5 @@ const s = StyleSheet.create({
     color: '#271E18',
     textAlign: 'center',
   },
-  book: { fontFamily: font.book, fontSize: 16 },
   selected: { fontFamily: font.bold, color: color.primary },
-  logo: { ...type.display, letterSpacing: 0 },
 })

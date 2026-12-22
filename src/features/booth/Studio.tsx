@@ -378,7 +378,6 @@ export function Studio({
                   locked={!free}
                   selected={edits.paper === id}
                   key={id}
-                  paper
                   press={() => {
                     if (free) {
                       reset()

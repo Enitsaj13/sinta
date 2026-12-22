@@ -1,0 +1,21 @@
+# Begin in Review with a Trio.
+appId: com.antinho.sinta
+---
+- assertVisible: Review shots
+- tapOn: Shot 1
+- tapOn: Inspect selected shot
+- assertVisible: Enlarged shot 1
+- tapOn: Shot 2
+- assertVisible: Enlarged shot 2
+- doubleTapOn: Enlarged shot 2
+- waitForAnimationToEnd
+- doubleTapOn: Enlarged shot 2
+- waitForAnimationToEnd
+- swipe:
+    start: "81%,31%"
+    end: "18%,31%"
+    duration: 260
+- assertVisible: Enlarged shot 3
+- tapOn: Show photo strip
+- assertVisible: Inspect selected shot
+- assertVisible: Move left

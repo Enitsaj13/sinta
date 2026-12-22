@@ -20,6 +20,8 @@ import { Action, Sheet, ui, useSheet } from '../../ui/Controls'
 import { color, font, type } from '../../theme/tokens'
 import { StatusBar } from 'expo-status-bar'
 import { Print, Collection } from './Print'
+import { SymbolView } from './native'
+import { ShotInspector } from './ShotInspector'
 import { type ScreenProps } from './session'
 
 type Picker = 'layout' | 'wall' | 'light'
@@ -29,6 +31,7 @@ export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: ()
   const [compare, setCompare] = useState(false)
   const [printing, setPrinting] = useState(false)
   const [zoom, setZoom] = useState(false)
+  const [inspect, setInspect] = useState(false)
   const [tipID, setTipID] = useState('')
   const affected = affectedShots(state)
   const lightingSummary = lightSummary(affected, state.shots.length)
@@ -89,17 +92,50 @@ export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: ()
         accessibilityElementsHidden={picker === 'layout' || picker === 'light'}
         contentContainerStyle={s.page}
       >
-        <Navigation title="Review shots" label="Discard session" back={onDiscard} />
+        <Navigation
+          title="Review shots"
+          label="Discard session"
+          back={onDiscard}
+          end={
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={inspect ? 'Show photo strip' : 'Inspect selected shot'}
+              style={({ pressed }) => [s.mode, pressed && ui.dim]}
+              onPress={() => setInspect((active) => !active)}
+            >
+              {inspect ? (
+                <Glyph name="strip" tint={color.primary} size={23} />
+              ) : (
+                <SymbolView
+                  symbol="plus.magnifyingglass"
+                  dark
+                  accessible={false}
+                  style={s.magnifier}
+                />
+              )}
+            </Pressable>
+          }
+        />
         <View style={[s.stage, { height: hero }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Enlarge print"
-            accessibilityValue={{ text: summary }}
-            style={[s.mount, { height: printHeight, aspectRatio: ratio }]}
-            onPress={() => setZoom(true)}
-          >
-            <Image source={{ uri: state.strip }} style={s.image} onLoad={() => send('visible')} />
-          </Pressable>
+          {inspect ? (
+            <ShotInspector
+              key={state.shots[state.selected]?.id}
+              state={state}
+              send={send}
+              width={width}
+              height={hero}
+            />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Enlarge print"
+              accessibilityValue={{ text: summary }}
+              style={[s.mount, { height: printHeight, aspectRatio: ratio }]}
+              onPress={() => setZoom(true)}
+            >
+              <Image source={{ uri: state.strip }} style={s.image} onLoad={() => send('visible')} />
+            </Pressable>
+          )}
         </View>
         <View style={s.row}>
           {state.shots.map(({ id, uri, lowLight }, index) => (
@@ -212,6 +248,8 @@ export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: ()
 
 const s = StyleSheet.create({
   page: { flexGrow: 1, paddingBottom: 5 },
+  mode: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  magnifier: { width: 22, height: 22 },
   stage: { justifyContent: 'center', alignItems: 'center' },
   mount: {
     backgroundColor: '#11100F',

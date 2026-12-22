@@ -1,6 +1,7 @@
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
 import { Glyph, Navigation, Tag } from '../../ui/Artwork'
+import { ChoiceName } from './Choices'
 import { useUpgrade } from './Membership'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -74,6 +75,7 @@ function FilmTile({
   selected,
   disabled,
   dark,
+  studio,
   grid,
   press,
 }: {
@@ -82,6 +84,7 @@ function FilmTile({
   selected: boolean
   disabled?: boolean
   dark?: boolean
+  studio: boolean
   grid?: number
   press: (event: GestureResponderEvent) => void
 }) {
@@ -110,18 +113,22 @@ function FilmTile({
         />
         {locked && <Badge />}
       </View>
-      <Text
-        style={[
-          s.label,
-          dark && s.light,
-          selected && s.selected,
-          !dark && s.book,
-          !dark && selected && s.logo,
-          selected && dark && { color: color.blush },
-        ]}
-      >
-        {item.name}
-      </Text>
+      {studio ? (
+        <ChoiceName name={item.name} selected={selected} />
+      ) : (
+        <Text
+          style={[
+            s.label,
+            dark && s.light,
+            selected && s.selected,
+            !dark && s.book,
+            !dark && selected && s.logo,
+            selected && dark && { color: color.blush },
+          ]}
+        >
+          {item.name}
+        </Text>
+      )}
     </Pressable>
   )
 }
@@ -166,6 +173,7 @@ export function FilmRail({
             id={id}
             selected={state.film === id}
             dark={dark}
+            studio={!dark}
             disabled={disabled}
             press={(event) =>
               permitted(films[id], state.output.pro ? 'pro' : 'free')
@@ -194,6 +202,7 @@ export function FilmLibrary({ state, send, close, initial }: PickerProps & { ini
             pro={state.output.pro}
             key={id}
             id={id}
+            studio={state.tab === 'film'}
             grid={size}
             selected={film === id}
             press={() => setFilm(id)}

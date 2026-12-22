@@ -1,9 +1,10 @@
 import { act, render, fireEvent, screen } from '@testing-library/react-native'
 import { AccessibilityInfo, Animated, StyleSheet } from 'react-native'
 import { defaults } from '../../domain/studio'
-import { filmSwatch } from '../../theme/tokens'
-import { filmOrder, walls } from '../../domain/catalog'
+import { filmSwatch, font } from '../../theme/tokens'
+import { filmOrder, films, layouts, papers, walls } from '../../domain/catalog'
 import Booth from './Booth'
+import { zoomRect } from './ShotInspector'
 import { Surface, useSession } from './native'
 import { canSave, latest, progress, type Snapshot } from './session'
 
@@ -147,6 +148,45 @@ test('selection follows stable IDs and the last shot moves left', async () => {
   await fireEvent.press(screen.getByText('Move left'))
   expect(send).toHaveBeenCalledWith('move')
 })
+test('Review inspection follows thumbnail selection and returns to the same edited strip', async () => {
+  const reviewed = { ...state, selected: 1, edits: { ...defaults, caption: 'At the booth' } }
+  const rendered = await show(reviewed)
+  expect(screen.getByLabelText('Enlarge print')).toBeTruthy()
+  await fireEvent.press(screen.getByLabelText('Inspect selected shot'))
+  expect(screen.getByLabelText('Enlarged shot 2')).toBeTruthy()
+  await fireEvent.press(screen.getByText('Shot 3'))
+  expect(send).toHaveBeenCalledWith('select', 'c')
+  jest.mocked(useSession).mockReturnValue({ state: { ...reviewed, selected: 2 }, send })
+  await rendered.rerender(<Booth />)
+  expect(screen.getByLabelText('Enlarged shot 3')).toBeTruthy()
+  await fireEvent.press(screen.getByLabelText('Show photo strip'))
+  expect(screen.getByRole('button', { name: 'Shot 3', selected: true })).toBeTruthy()
+  expect(screen.getByLabelText('Enlarge print')).toBeTruthy()
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+test('Review inspection lets a zoomed photo pan, then pages by shot ID at original scale', async () => {
+  await show()
+  await fireEvent.press(screen.getByLabelText('Inspect selected shot'))
+  const pager = () => screen.getByTestId('shot-pager')
+  const photo = screen.getByTestId('shot-zoom')
+  await fireEvent.scroll(photo, { nativeEvent: { zoomScale: 2 } })
+  expect(photo.props.maximumZoomScale).toBe(4)
+  expect(send).not.toHaveBeenCalled()
+  await fireEvent.scroll(photo, { nativeEvent: { zoomScale: 1 } })
+  expect(photo.props.minimumZoomScale).toBe(1)
+  const width = StyleSheet.flatten(pager().props.style).width
+  await fireEvent(pager(), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: width } } })
+  expect(send).toHaveBeenCalledWith('select', 'a')
+})
+
+test('Review inspection double tap keeps the zoom rectangle inside the photo and resets', () => {
+  const size = { width: 300, height: 400 }
+  expect(zoomRect(size, 150, 200, false)).toEqual({ x: 75, y: 100, width: 150, height: 200 })
+  expect(zoomRect(size, 3, 395, false)).toEqual({ x: 0, y: 200, width: 150, height: 200 })
+  expect(zoomRect(size, 3, 395, true)).toEqual({ x: 0, y: 0, ...size })
+})
+
 test('cancelling a pending backdrop leaves the recipe unchanged', async () => {
   await show()
   await fireEvent.press(screen.getByText('Backdrop'))
@@ -156,6 +196,31 @@ test('cancelling a pending backdrop leaves the recipe unchanged', async () => {
   await fireEvent.press(screen.getByText(/Edit strip/))
   expect(send).toHaveBeenCalledWith('studio', 'layout')
 })
+test.each([
+  ['layout', layouts, 'Trio'],
+  ['paper', papers, 'Ink'],
+  ['film', films, 'Velvet'],
+] as const)(
+  'Studio choice labels use the Layout typography in %s',
+  async (tab, items, selected) => {
+    await show({ tab })
+    const check = () => {
+      for (const { name } of Object.values(items)) {
+        expect(screen.getByText(name)).toHaveStyle({
+          fontFamily: name === selected ? font.bold : font.normal,
+          fontSize: 15,
+          letterSpacing: -0.2,
+        })
+      }
+    }
+    check()
+    if (tab === 'film') {
+      await fireEvent.press(screen.getByText('Film library'))
+      check()
+    }
+  },
+)
+
 test.each([false, true])(
   'Studio film row and library use Booth swatches without loading photos (imported %s)',
   async (imported) => {
