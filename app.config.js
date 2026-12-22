@@ -9,10 +9,7 @@ module.exports = {
   ios: {
     deploymentTarget: '17.0',
     supportsTablet: false,
-    bundleIdentifier: process.env.SINTA_BUNDLE_ID || 'com.antinho.sinta',
-    ...(process.env.SINTA_TEAM_ID && {
-      appleTeamId: process.env.SINTA_TEAM_ID,
-    }),
+    bundleIdentifier: 'com.antinho.sinta',
     infoPlist: {
       NSCameraUsageDescription:
         'Use the front or rear camera for your photobooth strip. Photos are processed on this iPhone.',
