@@ -1,5 +1,5 @@
-import { render, fireEvent, screen } from '@testing-library/react-native'
-import { StyleSheet } from 'react-native'
+import { act, render, fireEvent, screen } from '@testing-library/react-native'
+import { AccessibilityInfo, Animated, StyleSheet } from 'react-native'
 import { defaults } from '../../domain/studio'
 import { filmSwatch } from '../../theme/tokens'
 import { filmOrder, walls } from '../../domain/catalog'
@@ -377,7 +377,7 @@ test('locked walls are trial-only and Use commits both edits in a single command
 
 test('the default compares against Walnut and a failed preview can be retried', async () => {
   const { getBackdropPreviews } = jest.requireMock('./native')
-  await show({ lowLight: true })
+  await show({ shots: lightingShots(3, 1) })
   expect(screen.getByText(/Low light/)).toBeTruthy()
   getBackdropPreviews.mockRejectedValueOnce(new Error('storage'))
   await fireEvent.press(screen.getByText('Backdrop'))
@@ -752,3 +752,129 @@ test('Remove watermark opens the offer without changing the current tab or signa
   expect(screen.getByText('Four')).toBeTruthy()
   expect(send).not.toHaveBeenCalled()
 })
+
+function lightingShots(count: number, mask: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    id: 'id-' + index,
+    uri: 'file:///fixture-' + index,
+    lowLight: Boolean(mask & (1 << index)),
+  }))
+}
+
+describe.each(['duo', 'instant', 'trio', 'four'] as const)('%s lighting', (layout) => {
+  const count = layout === 'four' ? 4 : layout === 'trio' ? 3 : 2
+  test.each(Array.from({ length: 1 << count }, (_, i) => i))('combination %i', async (mask) => {
+    const shots = lightingShots(count, mask)
+    await show({ layout, count, shots, output: { ...state.output, pro: true } })
+    const affected: number[] = []
+    for (const [i, shot] of shots.entries()) {
+      if (shot.lowLight) affected.push(i + 1)
+      const thumb = screen.getByRole('button', { name: 'Shot ' + (i + 1) })
+      expect(thumb.props.accessibilityValue?.text).toBe(shot.lowLight ? 'Low light' : undefined)
+    }
+    if (affected.length === 0) {
+      expect(screen.queryByText('Tips')).toBeNull()
+      return
+    }
+    const last = affected[affected.length - 1]!
+    const description =
+      affected.length === count
+        ? 'all shots'
+        : affected.length === 1
+          ? 'shot ' + last
+          : 'shots ' + affected.slice(0, -1).join(', ') + ' and ' + last
+    await fireEvent.press(screen.getByLabelText('Low light in ' + description + ', Tips'))
+    expect(screen.getByText('Low light in shot ' + affected[0])).toBeTruthy()
+    if (affected.length > 1) {
+      for (const n of affected) {
+        await fireEvent.press(screen.getByRole('button', { name: 'Shot ' + n }))
+        expect(screen.getByText('Retake shot ' + n)).toBeTruthy()
+      }
+    }
+    await fireEvent.press(screen.getByText('Keep shot ' + last))
+    expect(send.mock.calls).toEqual([['keepLighting', 'id-' + (last - 1)]])
+  })
+})
+
+test('Tips opens on the selected dim shot and retakes another by ID without moving selection', async () => {
+  await show({ shots: lightingShots(3, 5), selected: 2 })
+  await fireEvent.press(screen.getByText('Tips'))
+  expect(screen.getByText('Low light in shot 3')).toBeTruthy()
+  await fireEvent.press(screen.getByText('Screen flash'))
+  await fireEvent.press(screen.getByText('Shot 1'))
+  await fireEvent.press(screen.getByText('Retake shot 1'))
+  expect(send.mock.calls).toEqual([['flash'], ['retake', 'id-0']])
+})
+
+test('imported photos never suggest a camera retake', async () => {
+  await show({ imported: true, shots: lightingShots(3, 7) })
+  expect(screen.queryByText('Tips')).toBeNull()
+})
+
+test.each(['front', 'rear'] as const)(
+  'Booth offers one tap to enable %s flash',
+  async (cameraPosition) => {
+    await show({ stage: 'camera', cameraPosition, supportsRearFlash: true, lowLight: true })
+    await fireEvent.press(screen.getByText('Low light · Turn on flash'))
+    expect(send.mock.calls).toEqual([['flash']])
+  },
+)
+
+test.each([
+  { stage: 'camera', lowLight: false },
+  { stage: 'camera', lowLight: true, flash: true },
+  { stage: 'camera', lowLight: true, cameraPosition: 'rear', supportsRearFlash: false },
+  { stage: 'countdown', lowLight: true },
+] satisfies Partial<Snapshot>[])('Booth hides unavailable shortcuts %#', async (props) => {
+  await show(props)
+  expect(screen.queryByText('Low light · Turn on flash')).toBeNull()
+})
+
+test.each([false, true])('Tips respects rear flash availability %s', async (supportsRearFlash) => {
+  await show({ cameraPosition: 'rear', supportsRearFlash, shots: lightingShots(3, 2) })
+  await fireEvent.press(screen.getByText('Tips'))
+  expect(screen.queryByText('Screen flash')).toBeNull()
+  expect(!!screen.queryByText('Rear flash')).toBe(supportsRearFlash)
+})
+
+test.each([false, true])(
+  'fast capture finishes the reveal before Review (Reduce Motion %s)',
+  async (reduce) => {
+    const setting = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(reduce)
+    let finish: ((result: { finished: boolean }) => void) | undefined
+    const timing = jest.spyOn(Animated, 'timing').mockImplementation(() => ({
+      start: (callback) => {
+        finish = callback
+      },
+      stop: jest.fn(),
+      reset: jest.fn(),
+    }))
+    try {
+      await show({
+        captureReveal: true,
+        proof: 'file:///natural',
+        reveal: 'file:///developed',
+        total: 3,
+        done: 3,
+      })
+      if (reduce) {
+        expect(timing).not.toHaveBeenCalled()
+      } else {
+        expect(screen.getByText('Developing…')).toBeTruthy()
+        expect(screen.queryByText('Review shots')).toBeNull()
+        expect(timing).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ duration: 2200, toValue: 1 }),
+        )
+        await act(async () => {
+          finish?.({ finished: true })
+        })
+      }
+      expect(screen.getByText('Review shots')).toBeTruthy()
+      expect(send).not.toHaveBeenCalled()
+    } finally {
+      timing.mockRestore()
+      setting.mockRestore()
+    }
+  },
+)

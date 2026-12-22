@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FilmRail } from './Looks'
+import { LightHint } from './Lighting'
 import { type Film, layouts, walls } from '../../domain/catalog'
 import { Glyph, type Drawing, Tag } from '../../ui/Artwork'
 import { color, font, type } from '../../theme/tokens'
@@ -131,6 +132,7 @@ export function Camera({ state, send, discard }: ScreenProps & { discard: () => 
             <Tag dark pro={state.output.pro} />
           </Pressable>
         )}
+        <LightHint state={state} send={send} />
         {shooting && <Text style={s.countdown}>{state.seconds || '•'}</Text>}
         <View style={s.hint}>
           {shooting || state.replacing ? (

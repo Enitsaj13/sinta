@@ -14,4 +14,4 @@ trap 'rm -f "$scratch/seed"; rmdir "$scratch"' EXIT
 xcrun --sdk iphonesimulator swiftc -D SINTA_FIXTURES -target arm64-apple-ios17.0-simulator \
   -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
   modules/sinta-imaging/ios/{FilmLooks,Draft,Renderer,Exports}.swift scripts/MakeFixture.swift -o "$scratch/seed"
-xcrun simctl spawn "$device" "$scratch/seed" "$root" "$PWD/modules/sinta-imaging/ios/Looks"
+xcrun simctl spawn "$device" "$scratch/seed" "$root" "$PWD/modules/sinta-imaging/ios/Looks" "${SINTA_LOW_LIGHT_SHOTS:-none}" "${2:-}"

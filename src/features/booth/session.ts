@@ -47,8 +47,9 @@ export type Snapshot = {
   total: number
   proof: string
   reveal: string
+  captureReveal?: boolean
   strip: string
-  shots: { id: string; uri: string }[]
+  shots: { id: string; uri: string; lowLight?: boolean }[]
   output: Output
   allowanceUsed: boolean
   message: string
@@ -85,6 +86,7 @@ export type Command =
   | 'select'
   | 'move'
   | 'retake'
+  | 'keepLighting'
   | 'save'
   | 'discard'
   | 'share'

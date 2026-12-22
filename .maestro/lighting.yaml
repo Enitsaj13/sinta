@@ -1,0 +1,24 @@
+# Start on the paused synthetic Trio seeded with SINTA_LOW_LIGHT_SHOTS=1,3 and --develop.
+appId: com.antinho.sinta
+---
+- tapOn:
+    text: Resume
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: Review shots
+    timeout: 20000
+- tapOn:
+    text: "Low light in shots 1 and 3.*"
+    retryTapIfNoChange: true
+- assertVisible: Low light in shot 1
+- tapOn: Shot 3
+- assertVisible: Low light in shot 3
+- tapOn: Screen flash
+- tapOn: Keep shot 3
+- tapOn:
+    text: "Low light in shot 1.*"
+    retryTapIfNoChange: true
+- assertVisible: Retake shot 1
+- tapOn: Keep shot 1
+- assertNotVisible: "Low light.*"
+- assertVisible: Edit strip

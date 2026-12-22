@@ -127,6 +127,7 @@ enum Fault: LocalizedError {
 }
 
 struct Shot: Codable, Equatable {
+  static let lowLightThreshold = 1.0
   let id: String
   let orientation: UInt32
   let mirrored: Bool
@@ -135,6 +136,8 @@ struct Shot: Codable, Equatable {
   let crop: CGRect
   var capturedAt = Date()
   var lowLight: Bool?
+  var lightingAccepted: Bool?
+  var needsLightTip: Bool { !fromPhotos && lowLight == true && lightingAccepted != true }
   var imported: Bool?
   var fromPhotos: Bool { imported == true }
   var thumbnail: String { id + "-import.png" }
@@ -208,6 +211,7 @@ struct Draft: Codable, Equatable {
     guard shots.indices.contains(slot) else { throw Fault.draft }
     var copy = self
     copy.shots[slot] = shot
+    copy.selected = slot
     return copy
   }
   func composite(_ shot: Shot) -> String {
@@ -294,10 +298,10 @@ struct Vault {
     else { return nil }
     return image
   }
-  func clean(except draft: Draft, strip: String = "", staging: [Shot] = []) {
+  func clean(except draft: Draft, strip: String = "", staging: [Shot] = [], proof: String = "") {
     let keep = Set(
       draft.shots.flatMap { [$0.original, $0.mask, draft.composite($0)] }
-        + staging.flatMap { [$0.original, $0.thumbnail] } + ["session.json", strip])
+        + staging.flatMap { [$0.original, $0.thumbnail] } + ["session.json", strip, proof])
     for item
       in (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil))
       ?? []

@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BackdropPicker } from './Looks'
+import { affectedShots, lightSummary, LightBadge, LightTips, LightWarning } from './Lighting'
 import { LayoutOptions, Studio } from './Studio'
 import { Glyph, Navigation } from '../../ui/Artwork'
 import { mountRatio } from '../../domain/studio'
@@ -21,19 +22,22 @@ import { StatusBar } from 'expo-status-bar'
 import { Print, Collection } from './Print'
 import { type ScreenProps } from './session'
 
-type Picker = 'layout' | 'wall'
+type Picker = 'layout' | 'wall' | 'light'
 export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: () => void }) {
   const sheet = useSheet<Picker>()
   const picker = sheet.page
   const [compare, setCompare] = useState(false)
   const [printing, setPrinting] = useState(false)
   const [zoom, setZoom] = useState(false)
+  const [tipID, setTipID] = useState('')
+  const affected = affectedShots(state)
+  const lightingSummary = lightSummary(affected, state.shots.length)
   const layout = layouts[state.layout]
   const print = printing || state.output.status !== 'idle'
   const insets = useSafeAreaInsets()
   const { height, width } = useWindowDimensions()
   const available = height - insets.top - insets.bottom
-  const hero = Math.max(172, available - 372)
+  const hero = Math.max(144, available - (lightingSummary ? 419 : 372))
   const ratio = mountRatio(state.layout, state.edits)
   const printHeight = Math.min(hero * 0.89, Math.min(width - 56, 310) / ratio)
   const summary =
@@ -81,7 +85,10 @@ export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: ()
   return (
     <SafeAreaView style={ui.page}>
       <StatusBar style="dark" />
-      <ScrollView accessibilityElementsHidden={picker === 'layout'} contentContainerStyle={s.page}>
+      <ScrollView
+        accessibilityElementsHidden={picker === 'layout' || picker === 'light'}
+        contentContainerStyle={s.page}
+      >
         <Navigation title="Review shots" label="Discard session" back={onDiscard} />
         <View style={[s.stage, { height: hero }]}>
           <Pressable
@@ -95,9 +102,10 @@ export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: ()
           </Pressable>
         </View>
         <View style={s.row}>
-          {state.shots.map(({ id, uri }, index) => (
+          {state.shots.map(({ id, uri, lowLight }, index) => (
             <Pressable
               accessibilityRole="button"
+              accessibilityValue={lowLight && !state.imported ? { text: 'Low light' } : undefined}
               accessibilityState={{ selected: state.selected === index }}
               key={id}
               onPress={() => send('select', id)}
@@ -114,6 +122,7 @@ export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: ()
                   source={{ uri }}
                   style={[s.thumb, { width: thumbWidth, height: Math.min(88, thumbWidth * 1.2) }]}
                 />
+                {lowLight && !state.imported && <LightBadge />}
               </View>
               <Text style={[s.label, state.selected === index && s.activeLabel]}>
                 {index >= layout.shots ? 'Extra ' : 'Shot '}
@@ -122,6 +131,15 @@ export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: ()
             </Pressable>
           ))}
         </View>
+        {!!lightingSummary && (
+          <LightWarning
+            summary={lightingSummary}
+            open={(event) => {
+              setTipID(state.shots[state.selected]?.id ?? '')
+              sheet.show('light')(event)
+            }}
+          />
+        )}
         <View style={s.actions}>
           {buttons.map(({ icon, label, press, symbol }) => (
             <Pressable
@@ -144,11 +162,6 @@ export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: ()
             </Pressable>
           ))}
         </View>
-        {state.lowLight && (
-          <Text style={s.note}>
-            Low light · Face a window or try flash for clearer edges.
-          </Text>
-        )}
         {!!state.message && (
           <Text accessibilityRole="alert" style={s.note}>
             {state.message}
@@ -175,6 +188,15 @@ export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: ()
           </Pressable>
         </Modal>
       </ScrollView>
+      <LightTips
+        state={state}
+        send={send}
+        affected={affected}
+        selectedID={picker === 'light' ? tipID : ''}
+        select={setTipID}
+        close={sheet.close}
+        restore={sheet.restore}
+      />
       <Sheet
         title="Choose a layout"
         visible={picker === 'layout'}

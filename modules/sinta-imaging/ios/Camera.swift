@@ -131,8 +131,36 @@ private final class PhotoReceiver: NSObject, AVCapturePhotoCaptureDelegate {
   }
 }
 
+// Estimate scene brightness from auto-exposure metadata in the same units as
+// EXIF BrightnessValue. The preview never needs a pixel readback.
+struct BoothLighting {
+  static let threshold = Shot.lowLightThreshold
+  private(set) var dim = false
+  private var consecutive = 0
+
+  static func brightness(aperture: Double, seconds: Double, iso: Double) -> Double? {
+    guard aperture > 0, seconds > 0, iso > 0 else { return nil }
+    let value = log2(aperture * aperture * 3.125 / (seconds * iso))
+    return value.isFinite ? value : nil
+  }
+
+  // Require two stable readings and a half-stop recovery to avoid flicker.
+  mutating func changed(_ value: Double?) -> Bool {
+    guard let value, value.isFinite, (value < Self.threshold + (dim ? 0.5 : 0)) != dim else {
+      consecutive = 0
+      return false
+    }
+    consecutive += 1
+    guard consecutive >= 2 else { return false }
+    consecutive = 0
+    dim.toggle()
+    return true
+  }
+}
+
 protocol CameraSource: AnyObject {
   var session: AVCaptureSession? { get }
+  var sceneBrightness: Double? { get }
   var supportsRearFlash: Bool { get }
   var rearFlashAvailable: Bool { get }
   func start(position: AVCaptureDevice.Position, interrupted: @escaping () -> Void) throws
@@ -143,6 +171,12 @@ protocol CameraSource: AnyObject {
 final class Camera: CameraSource {
   private(set) var session: AVCaptureSession?
   private var device: AVCaptureDevice?
+  var sceneBrightness: Double? {
+    guard let device else { return nil }
+    return BoothLighting.brightness(
+      aperture: Double(device.lensAperture), seconds: device.exposureDuration.seconds,
+      iso: Double(device.iso))
+  }
   var supportsRearFlash: Bool {
     device?.position == .back && device?.hasFlash == true
       && output?.supportedFlashModes.contains(.on) == true

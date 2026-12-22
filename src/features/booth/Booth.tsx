@@ -7,6 +7,8 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
 import {
   AccessibilityInfo,
+  Animated,
+  Easing,
   Image,
   Linking,
   Pressable,
@@ -28,6 +30,9 @@ import { Review } from './Review'
 
 export default function Booth() {
   const { state, send } = useSession()
+  const [revealed, setRevealed] = useState('')
+  const finishing =
+    state?.stage === 'review' && state.captureReveal && !!state.reveal && state.reveal !== revealed
   const discard = useSheet<'discard' | 'new'>()
   const requestDiscard = () => discard.show(state?.tab ? 'new' : 'discard')()
 
@@ -50,6 +55,8 @@ export default function Booth() {
     const props = { state, send }
     if (state.restricted)
       return state.output.collection ? <Collection {...props} /> : <ChangedAccess {...props} />
+    if (state.stage === 'developing' || finishing)
+      return <Developing {...props} onRevealed={setRevealed} />
     switch (state.stage) {
       case 'ordering':
         return <ImportOrder {...props} />
@@ -74,8 +81,6 @@ export default function Booth() {
       case 'camera':
       case 'countdown':
         return <Camera {...props} discard={requestDiscard} />
-      case 'developing':
-        return <Developing {...props} />
       case 'review':
         return <Review {...props} onDiscard={requestDiscard} />
       case 'paused':
@@ -89,7 +94,9 @@ export default function Booth() {
   }
   const fullscreen =
     state?.restricted ||
-    (state && ['welcome', 'settings', 'review', 'ordering', 'denied'].includes(state.stage))
+    (!finishing &&
+      state &&
+      ['welcome', 'settings', 'review', 'ordering', 'denied'].includes(state.stage))
   const fresh = discard.page === 'new'
   return (
     <>
@@ -127,41 +134,89 @@ export default function Booth() {
   )
 }
 
-function Developing({ state, send }: ScreenProps) {
-  const [reduce, setReduce] = useState(true)
+const revealDurationMs = 2200
+
+function Developing({
+  state,
+  send,
+  onRevealed,
+}: ScreenProps & { onRevealed: (uri: string) => void }) {
+  const [reduce, setReduce] = useState<boolean | null>(null)
+  const [amount] = useState(() => new Animated.Value(0))
   useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setReduce)
+    void AccessibilityInfo.isReduceMotionEnabled().then(setReduce, () => setReduce(true))
     const event = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce)
     return () => event.remove()
   }, [])
   const fraction = progress(state)
+  // Interpolate only work that Swift has completed. If the next shot is slow,
+  // the wipe stops at the last completed fraction until the next update.
+  useEffect(() => {
+    if (!state.captureReveal || !state.reveal || reduce === null) return
+    if (reduce) {
+      if (fraction === 1) onRevealed(state.reveal)
+      return
+    }
+    let active = true
+    amount.stopAnimation((current) => {
+      if (!active) return
+      Animated.timing(amount, {
+        toValue: fraction,
+        duration: Math.max(0, Math.round((fraction - current) * revealDurationMs)),
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (active && finished && fraction === 1) onRevealed(state.reveal)
+      })
+    })
+    return () => {
+      active = false
+      amount.stopAnimation()
+    }
+  }, [amount, fraction, onRevealed, reduce, state.captureReveal, state.reveal])
+  const animate = state.captureReveal && !reduce
   const copy =
     'Applying ' +
     walls[state.wall].name +
     ' to ' +
-    (state.replacing ? 'your retake' : state.total + ' shots')
+    (state.replacing || state.total === 1 ? 'your retake' : state.total + ' shots')
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility('Developing, ' + state.done + ' of ' + state.total)
   }, [state.done, state.total])
   const window = useWindowDimensions()
   const width = Math.min(265, window.width - 80, Math.max(165, (window.height - 393) * 0.75))
   const height = (width * 4) / 3 - 36
+  const offset = (start: number) =>
+    amount.interpolate({ inputRange: [0, 1], outputRange: [start, 0] })
   return (
     <ScrollView contentContainerStyle={s.develop}>
       <View style={s.nav}>
         <Text style={s.brand}>Sinta</Text>
       </View>
       <View style={[s.proof, { width }]}>
-        <View style={{ height, backgroundColor: color.booth }}>
+        <View style={{ height, overflow: 'hidden', backgroundColor: color.booth }}>
           {state.proof ? (
             <Image style={StyleSheet.absoluteFill} source={{ uri: state.proof }} />
           ) : (
             <Text style={s.brand}>Sinta</Text>
           )}
           {!!state.reveal && (
-            <View style={{ overflow: 'hidden', height: height * (reduce ? 1 : fraction) }}>
-              <Image source={{ uri: state.reveal }} style={{ height, width: width - 14 }} />
-            </View>
+            <Animated.View
+              style={{
+                overflow: 'hidden',
+                height: animate || reduce ? height : height * fraction,
+                transform: animate ? [{ translateY: offset(-height) }] : [],
+              }}
+            >
+              <Animated.Image
+                source={{ uri: state.reveal }}
+                style={{
+                  height,
+                  width: width - 14,
+                  transform: animate ? [{ translateY: offset(height) }] : [],
+                }}
+              />
+            </Animated.View>
           )}
         </View>
       </View>
@@ -175,7 +230,15 @@ function Developing({ state, send }: ScreenProps) {
         accessibilityLabel={copy}
         accessibilityValue={{ min: 0, max: state.total, now: state.done }}
       >
-        <View style={[s.bar, { width: 166 * fraction }]} />
+        <Animated.View
+          style={[
+            s.bar,
+            {
+              width: animate ? 166 : 166 * fraction,
+              transform: animate ? [{ translateX: offset(-166) }] : [],
+            },
+          ]}
+        />
       </View>
     </ScrollView>
   )
@@ -347,6 +410,13 @@ const s = StyleSheet.create({
     shadowRadius: 15,
     shadowOffset: { width: 0, height: 8 },
   },
-  track: { height: 3, width: 166, borderRadius: 8, backgroundColor: '#FFFFFF22', marginTop: 28 },
+  track: {
+    height: 3,
+    width: 166,
+    overflow: 'hidden',
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF22',
+    marginTop: 28,
+  },
   bar: { height: 3, backgroundColor: color.blush },
 })

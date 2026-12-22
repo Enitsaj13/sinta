@@ -44,7 +44,7 @@ final class Renderer {
       mirrored: mirror, width: Int(image.extent.width), height: Int(image.extent.height),
       crop: Self.crop(image.extent))
     // EXIF brightness is optional. This advisory never gates a shot.
-    shot.lowLight = brightness.map { $0.doubleValue < 1 }
+    shot.lowLight = brightness.map { $0.doubleValue < Shot.lowLightThreshold }
     try vault.write(data, shot.original)
     guard vault.image(shot.original) != nil else { throw Fault.photo }
     return shot

@@ -94,11 +94,14 @@ final class Session {
   }
   private var generation = 0
   private var revision = 0
+  private var cameraRevision = 0
+  private var lighting = BoothLighting()
   private var cancelFromRevision = 0
   private var seconds = 0
   private var replacement: Int?
   private var job: DevelopmentJob?
   private var proof = ""
+  private var retainedProof = ""
   private var reveal = ""
   private var strip = ""
   private var message = ""
@@ -133,12 +136,26 @@ final class Session {
   var emit: (([String: Any]) -> Void)?
 
   private func uri(_ path: String) -> String { path.isEmpty ? "" : vault.url(path).absoluteString }
-  private func publish(_ note: String = "") {
+  private func publish(
+    _ note: String = "", lightingOnly: Bool = false, completedCapture: DevelopmentJob? = nil
+  ) {
     revision += 1
+    if !lightingOnly { cameraRevision = revision }
     message = note
     let recipe = job?.recipe ?? draft
     let failed = job.flatMap { $0.finished ? nil : $0.current }
     let reviewing = stage == .review
+    let progress = job ?? completedCapture
+    let shots: [[String: Any]]
+    if reviewing {
+      shots = draft.shots.map {
+        ["id": $0.id, "uri": uri(draft.composite($0)), "lowLight": $0.needsLightTip]
+      }
+    } else if stage == .ordering {
+      shots = ordered.map { ["id": $0.id, "uri": uri($0.thumbnail)] }
+    } else {
+      shots = []
+    }
     let now = Date()
     let calendar = Calendar.autoupdatingCurrent
     let midnight = calendar.dateInterval(of: .day, for: now)!.end
@@ -172,15 +189,14 @@ final class Session {
       "film": recipe.film.rawValue, "wall": recipe.wall.rawValue, "count": draft.shots.count,
       "slot": failed ?? replacement ?? min(draft.layout.count - 1, draft.shots.count),
       "selected": stage == .ordering ? focused : draft.selected,
-      "lowLight": recipe.shots.contains { $0.lowLight == true },
-      "replacing": replacement != nil, "done": job?.done ?? 0,
-      "total": job?.slots.count ?? draft.layout.count,
+      "lowLight": stage == .camera ? lighting.dim : recipe.shots.contains { $0.needsLightTip },
+      "replacing": replacement != nil, "done": progress?.done ?? 0,
+      "total": progress?.slots.count ?? draft.layout.count,
+      "captureReveal": progress?.visionAllowed == true && !proof.isEmpty,
       "proof": uri(proof), "reveal": uri(reveal), "message": note,
       "strip": reviewing ? uri(strip) : "",
       "allowanceUsed": !pro && state.exportedDays.contains(Ledger.day(now)), "output": output,
-      "shots": stage == .ordering
-        ? ordered.map { ["id": $0.id, "uri": uri($0.thumbnail)] }
-        : reviewing ? draft.shots.map { ["id": $0.id, "uri": uri(draft.composite($0))] } : [],
+      "shots": shots,
       "requests": requests, "loaded": loaded,
     ])
   }
@@ -258,6 +274,10 @@ final class Session {
     queue.async { self.handle(action, value: value, at: revision) }
   }
   private func handle(_ action: String, value: String, at revision: Int) {
+    if action == "visible", stage == .review, revision == self.revision, !retainedProof.isEmpty {
+      try? FileManager.default.removeItem(at: vault.url(retainedProof))
+      retainedProof = ""
+    }
     if action == "visible", revision == self.revision, let start = lastExposure, stage == .review {
       #if DEBUG
         print("Sinta willCapture to Review image loaded ms", (CACurrentMediaTime() - start) * 1000)
@@ -317,7 +337,9 @@ final class Session {
     let currentCancel =
       (action == "cancel" || action == "stop") && revision >= cancelFromRevision
       && revision <= self.revision
-    guard active, revision == self.revision || currentCancel else { return }
+    // A light hint arriving during a tap must not invalidate that camera command.
+    let cameraTap = stage == .camera && (cameraRevision...self.revision).contains(revision)
+    guard active, revision == self.revision || currentCancel || cameraTap else { return }
     if pendingSave {
       if action == "stopWaiting", let token = transfer { finishTransfer(token, .unknown) }
       return
@@ -462,7 +484,8 @@ final class Session {
         stopCamera()
         position = previous == .front ? .back : .front
         openCamera(fallback: previous)
-      case ("flash", .camera), ("flash", .settings):
+      case ("flash", .camera), ("flash", .settings), ("flash", .review):
+        if stage == .review && !draft.shots.contains(where: { $0.needsLightTip }) { return }
         if position == .back {
           guard supportsRearFlash else { return }
           prefs.rearFlash = !flashEnabled
@@ -534,9 +557,23 @@ final class Session {
       case ("move", .review):
         next.move()
         try review(next)
+      case ("keepLighting", .review):
+        guard let slot = next.shots.firstIndex(where: { $0.id == value && $0.needsLightTip }) else {
+          return
+        }
+        next.shots[slot].lightingAccepted = true
+        try commit(next)
+        publish()
       case ("retake", .review), ("retake", .failed):
         guard !draft.imported else { return }
-        replacement = job.flatMap { $0.finished ? nil : $0.current } ?? draft.selected
+        if !value.isEmpty {
+          guard stage == .review,
+            let slot = draft.shots.firstIndex(where: { $0.id == value && $0.needsLightTip })
+          else { return }
+          replacement = slot
+        } else {
+          replacement = job.flatMap { $0.finished ? nil : $0.current } ?? draft.selected
+        }
         job = nil
         openCamera()
       case ("cancel", _) where replacement != nil:
@@ -703,8 +740,10 @@ final class Session {
           }
         }
         supportsRearFlash = position == .back && camera.supportsRearFlash
+        lighting = BoothLighting()
         stage = .camera
         publish(notice)
+        monitorLight(token)
       } catch {
         stopCamera()
         if let fallback {
@@ -724,6 +763,17 @@ final class Session {
     default:
       stage = .denied
       publish("Allow camera access in Settings to step inside the booth.")
+    }
+  }
+  private func monitorLight(_ token: Int) {
+    queue.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+      guard let self, self.generation == token, self.active,
+        self.stage == .camera || self.stage == .countdown
+      else { return }
+      if self.stage == .camera && self.lighting.changed(self.camera.sceneBrightness) {
+        self.publish(self.message, lightingOnly: true)
+      }
+      self.monitorLight(token)
     }
   }
   private func tick(_ remaining: Int, token: Int) {
@@ -752,6 +802,7 @@ final class Session {
       return
     }
     let requestedAt = CACurrentMediaTime()
+    let brightness = camera.sceneBrightness
     camera.capture(rearFlash: rearFlash) { data, delay in
       self.queue.async {
         guard token == self.generation, self.stage == .countdown else { return }
@@ -762,7 +813,10 @@ final class Session {
             print("Sinta shutter to willCapture ms", delay * 1000)
           #endif
           self.lastExposure = requestedAt + delay
-          let shot = try self.renderer.capture(data, mirror: self.mirrorPreview)
+          var shot = try self.renderer.capture(data, mirror: self.mirrorPreview)
+          if shot.lowLight == nil, let brightness, !rearFlash {
+            shot.lowLight = brightness < Shot.lowLightThreshold
+          }
           if let slot = self.replacement {
             if let layout = self.fillLayout, slot == self.draft.shots.count + self.extras.count {
               self.extras.append(shot)
@@ -880,7 +934,11 @@ final class Session {
     guard recipe.permits(pro: pro) else { throw Fault.draft }
     let rendered = try renderer.printStrip(recipe)
     try commit(recipe)
-    vault.clean(except: recipe, strip: rendered)
+    // A fast job can finish before React has displayed its first composite.
+    // Preserve the bounded proof through the final reveal, never for editor re-renders.
+    let capture = job?.visionAllowed == true && job?.finished == true ? job : nil
+    retainedProof = capture == nil ? "" : proof
+    vault.clean(except: recipe, strip: rendered, proof: retainedProof)
     renderer.clearTrials()
     trialFiles = []
     ordered = []
@@ -889,9 +947,9 @@ final class Session {
     stage = .review
     job = nil
     replacement = nil
+    publish(completedCapture: capture)
     proof = ""
     reveal = ""
-    publish()
   }
 
   private func outputAction(_ action: String, _ value: String) throws {

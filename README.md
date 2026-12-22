@@ -93,6 +93,8 @@ maestro test .maestro/studio.yaml
 maestro test .maestro/review.yaml
 ```
 
+For the lighting scenario, seed a fresh simulator with `SINTA_LOW_LIGHT_SHOTS=1,3 scripts/simulator-fixture.sh "$SIMULATOR_ID" --develop` before first launch. Open the development client as above and run `maestro --device "$SIMULATOR_ID" test .maestro/lighting.yaml` at Resume. The fixture accepts any comma-separated subset of shot numbers or `none`. It sets warning flags on synthetic images. Test actual exposure thresholds with a camera.
+
 On a fresh synthetic simulator draft, `maestro test .maestro/simulator-save.yaml` authorizes addition to simulator Photos, saves the geometric fixture and tests the daily limit. It adds one synthetic PNG to the simulator library. Do not run this flow on personal media.
 
 On another fresh simulator with the same fixture, run `maestro test .maestro/simulator-recovery.yaml` to deny Photos and camera access, return from print preview and cancel a retake. The two simulator flows require different initial permissions and allowance states.

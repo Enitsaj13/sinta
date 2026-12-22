@@ -6,6 +6,7 @@ import XCTest
 @testable import SintaCore
 
 private final class TestCamera: CameraSource {
+  var sceneBrightness: Double?
   var session: AVCaptureSession?
   var supportsRearFlash = true
   var rearFlashAvailable = true
@@ -290,5 +291,129 @@ final class BoothTests: XCTestCase {
       light.restore()
       XCTAssertEqual(window.subviews.count, original)
     }
+  }
+}
+
+extension BoothTests {
+  func testLightMeterRejectsTransientChangesAndInvalidExposure() throws {
+    var light = BoothLighting()
+    let dim = try XCTUnwrap(BoothLighting.brightness(aperture: 2, seconds: 1.0 / 30, iso: 800))
+    let bright = try XCTUnwrap(BoothLighting.brightness(aperture: 2, seconds: 1.0 / 125, iso: 100))
+    XCTAssertNil(BoothLighting.brightness(aperture: 2, seconds: 0, iso: 50))
+    for value in [dim, bright, dim, nil, dim] { XCTAssertFalse(light.changed(value)) }
+    XCTAssertTrue(light.changed(dim))
+    XCTAssertTrue(light.dim)
+    for value in [1.1, 1.3, bright] { XCTAssertFalse(light.changed(value)) }
+    XCTAssertTrue(light.changed(bright))
+    XCTAssertFalse(light.dim)
+  }
+
+  func testLiveHintDoesNotDropCameraTapAndResetsOnLensSwitch() throws {
+    let camera = TestCamera()
+    camera.sceneBrightness = 0.1
+    let session = Session(vault: vault, camera: camera, authorization: { .authorized })
+    var snapshot = [String: Any]()
+    let hint = expectation(description: "Low light advisory")
+    hint.assertForOverFulfill = false
+    session.emit = { next in
+      snapshot = next
+      if next["lowLight"] as? Bool == true { hint.fulfill() }
+    }
+    session.command("open")
+    session.queue.sync {}
+    session.command("enter", at: try XCTUnwrap(snapshot["revision"] as? Int))
+    session.queue.sync {}
+    let before = try XCTUnwrap(snapshot["revision"] as? Int)
+    wait(for: [hint], timeout: 4)
+    session.command("flash", at: before)
+    session.queue.sync {}
+    XCTAssertEqual(snapshot["flash"] as? Bool, true)
+    session.command("switchCamera", at: try XCTUnwrap(snapshot["revision"] as? Int))
+    session.queue.sync {}
+    XCTAssertEqual(snapshot["lowLight"] as? Bool, false)
+    XCTAssertEqual(snapshot["requests"] as? [String: Int], [:])
+    session.command("exit")
+    session.queue.sync {}
+  }
+}
+
+extension CoreTests {
+  func testLightingKeepMoveCancelAndReplacementByID() throws {
+    var draft = Draft()
+    draft.shots = try [fixture(), fixture(), fixture()]
+    draft.shots[0].lowLight = true
+    draft.shots[2].lowLight = true
+    for shot in draft.shots {
+      try renderer.develop(shot, draft: draft) { XCTFail("Unexpected Vision") }
+    }
+    draft.ready = true
+    try vault.save(Ledger(draft: draft))
+    let session = Session(vault: vault, camera: TestCamera(), authorization: { .authorized })
+    var snapshot = [String: Any]()
+    session.emit = { snapshot = $0 }
+    func send(_ action: String, _ value: String = "") {
+      session.command(action, value: value, at: snapshot["revision"] as? Int ?? -1)
+      session.queue.sync {}
+    }
+    func flags() -> [Bool] {
+      (snapshot["shots"] as? [[String: Any]])?.compactMap { $0["lowLight"] as? Bool } ?? []
+    }
+    send("open")
+    XCTAssertEqual(flags(), [true, false, true])
+    send("move")
+    XCTAssertEqual(flags(), [false, true, true])
+    send("flash")
+    XCTAssertEqual(snapshot["flash"] as? Bool, true)
+    send("retake", draft.shots[1].id)
+    XCTAssertEqual(snapshot["stage"] as? String, "review")
+    send("retake", draft.shots[2].id)
+    XCTAssertEqual(snapshot["slot"] as? Int, 2)
+    send("cancel")
+    XCTAssertEqual(flags(), [false, true, true])
+    XCTAssertEqual(snapshot["selected"] as? Int, 1)
+    send("keepLighting", draft.shots[0].id)
+    XCTAssertEqual(flags(), [false, false, true])
+    let saved = try vault.load().draft
+    XCTAssertEqual(saved.shots[1].lowLight, true)
+    XCTAssertEqual(saved.shots[1].lightingAccepted, true)
+    var replacement = try fixture()
+    replacement.lowLight = true
+    XCTAssertTrue(try saved.replacing(replacement, at: 2).shots[2].needsLightTip)
+    replacement.lowLight = false
+    let brighter = try saved.replacing(replacement, at: 2)
+    XCTAssertFalse(brighter.shots.contains(where: { $0.needsLightTip }))
+    XCTAssertEqual(brighter.selected, 2)
+    XCTAssertEqual(try vault.load().draft, saved)
+  }
+}
+
+extension CoreTests {
+  func testCachedCaptureFinishesBeforeProofCleanupWithoutRunningVision() throws {
+    var draft = Draft()
+    draft.shots = try [fixture(), fixture(), fixture()]
+    try vault.save(Ledger(draft: draft))
+    let session = Session(
+      vault: vault, camera: TestCamera(), authorization: { .authorized }, photos: { .denied })
+    let ready = expectation(description: "cached Trio ready")
+    var snapshot = [String: Any]()
+    session.emit = { next in
+      snapshot = next
+      if next["stage"] as? String == "review" { ready.fulfill() }
+    }
+    session.command("open")
+    session.queue.sync {}
+    session.command("resume", at: try XCTUnwrap(snapshot["revision"] as? Int))
+    wait(for: [ready], timeout: 10)
+    session.queue.sync {}
+    XCTAssertEqual(snapshot["captureReveal"] as? Bool, true)
+    XCTAssertEqual(snapshot["done"] as? Int, 3)
+    XCTAssertEqual(snapshot["requests"] as? [String: Int], [:])
+    let proof = try XCTUnwrap(URL(string: try XCTUnwrap(snapshot["proof"] as? String)))
+    let reveal = try XCTUnwrap(URL(string: try XCTUnwrap(snapshot["reveal"] as? String)))
+    XCTAssertTrue(FileManager.default.fileExists(atPath: proof.path))
+    session.command("visible", at: try XCTUnwrap(snapshot["revision"] as? Int))
+    session.queue.sync {}
+    XCTAssertFalse(FileManager.default.fileExists(atPath: proof.path))
+    XCTAssertTrue(FileManager.default.fileExists(atPath: reveal.path))
   }
 }
