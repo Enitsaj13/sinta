@@ -1,13 +1,29 @@
 appId: com.antinho.sinta
 ---
 - assertVisible: Review shots
-- tapOn: "Preview print.*"
+- tapOn:
+    text: "Edit strip.*"
+    retryTapIfNoChange: true
+- tapOn:
+    text: "Preview print.*"
+    retryTapIfNoChange: true
 - tapOn: Save image
+- tapOn: Save standard
 - tapOn:
     text: "Allow|Allow Access|Allow Adding Photos Only|Allow Access to Add Photos Only"
     optional: true
-- assertVisible: Saved to Photos
-- tapOn: Back to Review
-- tapOn: "Preview print.*"
-- assertVisible: Free print used today
-- tapOn: Back to Review
+- assertVisible: Print ready
+- assertVisible: "Saved to Photos.*"
+- tapOn: My prints
+- assertVisible: Select
+- takeScreenshot: .expo/p5-collection
+- tapOn: "Velvet Trio.*"
+- assertVisible: "0 of 1 left.*"
+- tapOn: Save image
+- assertVisible: "Today’s export is used"
+- takeScreenshot: .expo/p5-limit
+- tapOn: Done
+- tapOn: Delete print
+- tapOn: Cancel
+- tapOn: Back to My prints
+- assertVisible: Select

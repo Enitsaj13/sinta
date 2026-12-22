@@ -1,0 +1,53 @@
+appId: com.antinho.sinta
+---
+- assertVisible: "Review shots"
+- tapOn:
+    text: "Backdrop"
+    retryTapIfNoChange: true
+- assertVisible: "Compare"
+- waitForAnimationToEnd
+- takeScreenshot: .expo/ui-backdrops402
+- tapOn:
+    text: "Cancel"
+    retryTapIfNoChange: true
+- assertVisible: "Review shots"
+- tapOn:
+    text: "Edit strip"
+    retryTapIfNoChange: true
+- assertVisible: "Print studio"
+- tapOn:
+    text: "Preview print"
+    retryTapIfNoChange: true
+- assertVisible: "Save image"
+- tapOn:
+    text: "Share print"
+    retryTapIfNoChange: true
+- assertVisible: "Share standard"
+- waitForAnimationToEnd
+- takeScreenshot: .expo/ui-share402
+- tapOn:
+    text: "HD · 2160 px"
+    retryTapIfNoChange: true
+- assertVisible: "Unlock HD"
+- waitForAnimationToEnd
+- takeScreenshot: .expo/ui-shareHD402
+- tapOn:
+    text: "Cancel"
+    retryTapIfNoChange: true
+- assertVisible: "Save image"
+- tapOn:
+    text: "Save image"
+    retryTapIfNoChange: true
+- assertVisible: "Save standard"
+- waitForAnimationToEnd
+- takeScreenshot: .expo/ui-save402
+- tapOn:
+    text: "HD · 2160 px"
+    retryTapIfNoChange: true
+- assertVisible: "Unlock HD"
+- waitForAnimationToEnd
+- takeScreenshot: .expo/ui-saveHD402
+- tapOn:
+    text: "Cancel"
+    retryTapIfNoChange: true
+- assertVisible: "Save image"

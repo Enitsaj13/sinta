@@ -17,3 +17,9 @@ DerivedData/
 *.xcuserstate
 *.xcresult/
 captures/
+
+# Prototype portraits and the design exports embedding them stay local.
+/assets/development/prototype-poses.png
+/assets/development/poses.ios.ts
+/docs/Sinta-After-Capture.html
+/docs/Sinta-Studio.html

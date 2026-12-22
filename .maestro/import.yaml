@@ -1,0 +1,63 @@
+# Simulator only. Start at camera denial on iPhone SE, iOS 18.6.
+# Seed the first row with three project backgrounds as described in README.
+appId: com.antinho.sinta
+---
+- tapOn:
+    text: Choose photos
+    retryTapIfNoChange: true
+- assertVisible: "Select Photos"
+- tapOn:
+    point: "17%,56%"
+- tapOn:
+    point: "50%,56%"
+- tapOn: Add
+- extendedWaitUntil:
+    visible: Photo order
+    timeout: 20000
+- tapOn: Photo 2
+- tapOn: Move left
+- tapOn: Create strip
+- extendedWaitUntil:
+    visible: Review shots
+    timeout: 30000
+- assertVisible: Photos
+- tapOn:
+    text: Replace
+    retryTapIfNoChange: true
+- tapOn: Cancel
+- assertVisible: Review shots
+- tapOn:
+    text: Replace
+    retryTapIfNoChange: true
+- tapOn:
+    point: "83%,55%"
+- extendedWaitUntil:
+    visible: Review shots
+    timeout: 30000
+- tapOn: Layout
+- assertVisible: Choose a layout
+- tapOn: "Trio, Add 1"
+- extendedWaitUntil:
+    visible: "Collections"
+    timeout: 20000
+- tapOn:
+    point: "50%,55%"
+- extendedWaitUntil:
+    visible: Shot 3
+    timeout: 25000
+- tapOn:
+    text: "Edit strip.*"
+    retryTapIfNoChange: true
+- tapOn: "Text.*"
+- tapOn: Caption
+- inputText: "Midnight in Manila"
+- tapOn:
+    text: Clear
+    retryTapIfNoChange: true
+- assertNotVisible: Clear
+- assertNotVisible: "Midnight in Manila"
+- tapOn:
+    text: ".*Review"
+    retryTapIfNoChange: true
+- assertVisible: Shot 3
+- assertVisible: Replace

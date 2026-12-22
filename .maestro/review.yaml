@@ -10,15 +10,26 @@ appId: com.antinho.sinta
 - tapOn: Walnut
 - tapOn: Use Walnut
 - assertVisible: ".*Walnut.*"
+- tapOn:
+    text: "Edit strip.*"
+    retryTapIfNoChange: true
 - tapOn: Film
+- tapOn: Film library
 - tapOn: Noir
 - tapOn: Use Noir
-- assertVisible: ".*Noir film.*"
-- tapOn: Film
+- extendedWaitUntil:
+    visible: "Print studio"
+    timeout: 30000
+- tapOn: Film library
 - tapOn: Velvet
 - tapOn: Use Velvet
-- assertVisible: ".*Velvet film.*"
-- tapOn: "Preview print.*"
+- extendedWaitUntil:
+    visible: Print studio
+    timeout: 30000
+- tapOn:
+    text: "Preview print.*"
+    retryTapIfNoChange: true
 - assertVisible: Save image
-- tapOn: Back to Review
+- tapOn: Edit
+- tapOn: ".*Review"
 - assertVisible: Review shots

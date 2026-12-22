@@ -1,0 +1,30 @@
+appId: com.antinho.sinta
+---
+- assertVisible: Review shots
+- tapOn:
+    text: "Edit strip.*"
+    retryTapIfNoChange: true
+- tapOn:
+    text: "Preview print.*"
+    retryTapIfNoChange: true
+- assertVisible: Your print
+- takeScreenshot: .expo/p5-print
+- tapOn: Save image
+- assertVisible: Save standard
+- takeScreenshot: .expo/p5-quality
+- tapOn: "HD · 2160 px"
+- assertVisible: Unlock HD
+- tapOn: "Standard · 1080 px"
+- tapOn: Cancel
+- tapOn: My prints
+- assertVisible: Your first print awaits
+- tapOn: Back to print
+- tapOn: Share print
+- tapOn: Share standard
+- assertVisible: "Copy|Copy Photo|Copy Image|Save to Files"
+- takeScreenshot: .expo/p5-share
+- tapOn:
+    point: "50%,15%"
+- assertVisible: 1 free export left today
+- tapOn: Edit
+- tapOn: ".*Review"

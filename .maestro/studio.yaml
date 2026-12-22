@@ -1,0 +1,60 @@
+appId: com.antinho.sinta
+---
+- assertVisible: Review shots
+- tapOn:
+    text: "Edit strip.*"
+    retryTapIfNoChange: true
+- assertVisible: Print studio
+- takeScreenshot: .expo/p4-studio
+- tapOn:
+    text: "Duo, 1 extra"
+    retryTapIfNoChange: true
+- runFlow:
+    when:
+      visible: "3 shots"
+    commands:
+      - tapOn: "Duo, 1 extra"
+- tapOn: "2 shots"
+- assertVisible: Extra 3
+- tapOn: Layout
+- tapOn: Trio
+- assertVisible: Shot 3
+- tapOn:
+    text: "Edit strip.*"
+    retryTapIfNoChange: true
+- tapOn: Paper
+- tapOn:
+    text: Ivory
+    retryTapIfNoChange: true
+- tapOn:
+    text: "Cherry, Pro"
+    retryTapIfNoChange: true
+- assertVisible: ".*Pro preview.*"
+- tapOn: Back to my strip
+- tapOn: "Adjust.*"
+- swipe:
+    start: "54%, 71%"
+    end: "36%, 71%"
+    duration: 500
+- takeScreenshot: .expo/p4-adjust
+- tapOn: "Text.*"
+- tapOn: Date stamp
+- assertVisible: ".*Pro preview.*"
+- tapOn: Sinta signature
+- takeScreenshot: .expo/p4-text
+- tapOn: Back to my strip
+- tapOn: Film
+- tapOn: Film library
+- tapOn: Noir
+- tapOn: Use Noir
+- extendedWaitUntil:
+    visible: Print studio
+    timeout: 25000
+- tapOn:
+    text: "Preview print.*"
+    retryTapIfNoChange: true
+- assertVisible: ".*Noir film.*Ivory"
+- tapOn: Edit
+- assertVisible: Film library
+- tapOn: ".*Review"
+- assertVisible: Review shots

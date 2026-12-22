@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import {
   Image,
-  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -11,190 +10,160 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { films, trialFilms, trialWalls, walls } from '../../domain/catalog'
-import { color, font } from '../../theme/tokens'
+import { BackdropPicker } from './Looks'
+import { LayoutOptions, Studio } from './Studio'
+import { Glyph, Navigation } from '../../ui/Artwork'
+import { mountRatio } from '../../domain/studio'
+import { films, layouts, walls } from '../../domain/catalog'
+import { Action, Sheet, ui, useSheet } from '../../ui/Controls'
+import { color, font, type } from '../../theme/tokens'
 import { StatusBar } from 'expo-status-bar'
-import { canSave, type ScreenProps } from './session'
+import { Print, Collection } from './Print'
+import { type ScreenProps } from './session'
 
-type Picker = 'film' | 'wall'
+type Picker = 'layout' | 'wall'
 export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: () => void }) {
-  const [picker, setPicker] = useState<Picker | null>(null)
-  const [trial, setTrial] = useState('')
+  const sheet = useSheet<Picker>()
+  const picker = sheet.page
+  const [compare, setCompare] = useState(false)
   const [printing, setPrinting] = useState(false)
   const [zoom, setZoom] = useState(false)
-  const saved = state.stage === 'saved'
-  const saving = state.stage === 'saving'
-  const print = printing || saved || saving
-  const needsSettings = state.message.includes('Settings')
+  const layout = layouts[state.layout]
+  const print = printing || state.output.status !== 'idle'
   const insets = useSafeAreaInsets()
-  const height = Math.max(210, useWindowDimensions().height - insets.top - insets.bottom - 393)
-  const open = (kind: Picker) => {
-    setTrial(state[kind])
-    setPicker(kind)
-  }
+  const { height, width } = useWindowDimensions()
+  const available = height - insets.top - insets.bottom
+  const hero = Math.max(172, available - 372)
+  const ratio = mountRatio(state.layout, state.edits)
+  const printHeight = Math.min(hero * 0.89, Math.min(width - 56, 310) / ratio)
+  const summary =
+    films[state.film].name +
+    ' film · ' +
+    (state.imported ? 'Photos' : walls[state.wall].name) +
+    ' · ' +
+    layout.name
+  const thumbWidth = Math.min(74, (width - 48) / state.shots.length - 10)
+  if (state.output.collection) return <Collection state={state} send={send} />
+  if (print)
+    return <Print state={state} send={send} edit={() => setPrinting(false)} onDiscard={onDiscard} />
+  if (state.tab)
+    return (
+      <Studio state={state} send={send} onBooth={onDiscard} onPrint={() => setPrinting(true)} />
+    )
   const buttons = [
     {
+      symbol: undefined,
       icon: require('../../../assets/icons/move.png'),
-      label: state.selected === 2 ? 'Move left' : 'Move right',
+      label: state.selected >= layout.shots - 1 ? 'Move left' : 'Move right',
       press: () => send('move'),
     },
-    { icon: require('../../../assets/icons/camera.png'), label: 'Retake', press: () => send('retake') },
-    { icon: require('../../../assets/icons/film.png'), label: 'Film', press: () => open('film') },
-    { icon: require('../../../assets/icons/curtain.png'), label: 'Backdrop', press: () => open('wall') },
-  ]
-  const choices = picker === 'film' ? trialFilms : trialWalls
+    {
+      icon: require('../../../assets/icons/camera.png'),
+      symbol: state.imported ? 'pic' : undefined,
+      label: state.imported ? 'Replace' : 'Retake',
+      press: () => (state.imported ? send('photos', 'replace') : send('retake')),
+    },
+    { icon: undefined, symbol: 'grid', label: 'Layout', press: sheet.show('layout') },
+    {
+      symbol: state.imported ? 'pic' : undefined,
+      icon: require('../../../assets/icons/curtain.png'),
+      label: state.imported ? 'Photos' : 'Backdrop',
+      press: (event: import('react-native').GestureResponderEvent) => {
+        if (state.imported) {
+          send('photos')
+          return
+        }
+        setCompare(false)
+        sheet.show('wall')(event)
+      },
+    },
+  ] as const
   return (
-    <SafeAreaView style={[{ flex: 1, backgroundColor: color.ivory }, print && s.curtain]}>
-      <StatusBar style={print ? 'light' : 'dark'} />
-      <ScrollView contentContainerStyle={[s.page, print && s.curtain]}>
-        <View style={s.nav}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={print ? 'Back to Review' : 'Discard session'}
-            style={s.back}
-            disabled={saving}
-            onPress={
-              print
-                ? () => {
-                    setPrinting(false)
-                    if (saved) send('back')
-                  }
-                : onDiscard
-            }
-          >
-            <Text style={[s.chevron, print && s.light]}>‹</Text>
-          </Pressable>
-          <Text accessibilityRole="header" style={[s.heading, print && s.light]}>
-            {saved ? 'Saved to Photos' : print ? 'Your print' : 'Review shots'}
-          </Text>
-        </View>
-        <View style={[s.stage, print && s.curtain, { height: height + (print ? 154 : 0) }]}>
+    <SafeAreaView style={ui.page}>
+      <StatusBar style="dark" />
+      <ScrollView accessibilityElementsHidden={picker === 'layout'} contentContainerStyle={s.page}>
+        <Navigation title="Review shots" label="Discard session" back={onDiscard} />
+        <View style={[s.stage, { height: hero }]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Enlarge print"
-            style={s.mount}
+            accessibilityValue={{ text: summary }}
+            style={[s.mount, { height: printHeight, aspectRatio: ratio }]}
             onPress={() => setZoom(true)}
           >
             <Image source={{ uri: state.strip }} style={s.image} onLoad={() => send('visible')} />
           </Pressable>
         </View>
-        <Text style={[s.note, print && s.light]}>
-          {films[state.film].name} film · {walls[state.wall].name} · Trio
-        </Text>
-        {print && !saved && (
-          <Text style={[s.note, s.light]}>Standard · 361 × 1080 PNG · 1 free save per day</Text>
+        <View style={s.row}>
+          {state.shots.map(({ id, uri }, index) => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: state.selected === index }}
+              key={id}
+              onPress={() => send('select', id)}
+              style={s.shot}
+            >
+              <View
+                style={[
+                  s.outline,
+                  state.selected === index && s.selected,
+                  index >= layout.shots && { opacity: 0.6 },
+                ]}
+              >
+                <Image
+                  source={{ uri }}
+                  style={[s.thumb, { width: thumbWidth, height: Math.min(88, thumbWidth * 1.2) }]}
+                />
+              </View>
+              <Text style={[s.label, state.selected === index && s.activeLabel]}>
+                {index >= layout.shots ? 'Extra ' : 'Shot '}
+                {index + 1}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={s.actions}>
+          {buttons.map(({ icon, label, press, symbol }) => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              key={label}
+              style={s.action}
+              onPress={press}
+            >
+              {symbol ? (
+                <Glyph name={symbol} size={25} tint="#854542" />
+              ) : (
+                <Image
+                  accessible={false}
+                  source={icon}
+                  style={[s.icon, label === 'Move left' && { transform: [{ scaleX: -1 }] }]}
+                />
+              )}
+              <Text style={s.actionText}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {state.lowLight && (
+          <Text style={s.note}>
+            Low light · Face a window or try flash for clearer edges.
+          </Text>
         )}
-        {!print && (
-          <>
-            <View style={s.row}>
-              {state.shots.map(({ id, uri }, index) => (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: state.selected === index }}
-                  key={id}
-                  disabled={saving}
-                  onPress={() => send('select', id)}
-                  style={s.shot}
-                >
-                  <View style={[s.outline, state.selected === index && s.selected]}>
-                    <Image source={{ uri }} style={s.thumb} />
-                  </View>
-                  <Text style={s.label}>Shot {index + 1}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <View style={s.row}>
-              {buttons.map(({ icon, label, press }) => (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                  key={label}
-                  style={s.action}
-                  disabled={saving}
-                  onPress={press}
-                >
-                  <Image
-                    accessible={false}
-                    source={icon}
-                    style={[s.icon, label === 'Move left' && { transform: [{ scaleX: -1 }] }]}
-                  />
-                  <Text style={s.actionText}>{label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </>
-        )}
-        {!!state.message && (print || !needsSettings) && (
-          <Text accessibilityRole="alert" style={[s.note, print && s.light]}>
+        {!!state.message && (
+          <Text accessibilityRole="alert" style={s.note}>
             {state.message}
           </Text>
         )}
-        {print && needsSettings && (
-          <Pressable
-            style={s.settings}
-            accessibilityRole="button"
-            onPress={() => void Linking.openSettings()}
-          >
-            <Text style={[s.note, s.light, { fontFamily: font.bold }]}>Open Settings</Text>
-          </Pressable>
+        <Action next label="Edit strip" onPress={() => send('studio', 'layout')} />
+        {picker === 'wall' && (
+          <BackdropPicker
+            state={state}
+            send={send}
+            compare={compare}
+            setCompare={setCompare}
+            close={sheet.close}
+          />
         )}
-        <Pressable
-          accessibilityRole="button"
-          style={({ pressed }) => [s.cta, print && s.ivory, (pressed || saving) && { opacity: 0.65 }]}
-          disabled={print && !saved && !canSave(state)}
-          onPress={!print ? () => setPrinting(true) : saved ? onDiscard : () => send('save')}
-        >
-          <Text style={[s.ctaText, print ? s.red : s.italic]}>
-            {!print
-              ? 'Preview print  ›'
-              : saved
-                ? 'New session'
-                : saving
-                  ? 'Saving…'
-                  : state.allowanceUsed
-                    ? 'Free print used today'
-                    : 'Save image'}
-          </Text>
-        </Pressable>
-        <Modal transparent visible={picker !== null} onRequestClose={() => setPicker(null)}>
-          <View style={s.scrim}>
-            <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]} accessibilityViewIsModal>
-              <Text style={s.heading}>{picker === 'film' ? 'Film' : 'Backdrops'}</Text>
-              <View style={s.row}>
-                {choices.map((id) => (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: trial === id }}
-                    key={id}
-                    style={[s.option, trial === id && s.selected]}
-                    onPress={() => setTrial(id)}
-                  >
-                    <Text style={s.label}>
-                      {id[0]?.toUpperCase()}
-                      {id.slice(1)}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                style={s.cta}
-                onPress={() => {
-                  if (picker) send(picker, trial)
-                  setPicker(null)
-                }}
-              >
-                <Text style={s.ctaText}>
-                  Use {trial[0]?.toUpperCase()}
-                  {trial.slice(1)}
-                </Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" style={s.settings} onPress={() => setPicker(null)}>
-                <Text style={s.note}>Cancel</Text>
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
         <Modal transparent visible={zoom} onRequestClose={() => setZoom(false)}>
           <Pressable
             accessibilityRole="button"
@@ -206,78 +175,56 @@ export function Review({ state, send, onDiscard }: ScreenProps & { onDiscard: ()
           </Pressable>
         </Modal>
       </ScrollView>
+      <Sheet
+        title="Choose a layout"
+        visible={picker === 'layout'}
+        close={sheet.close}
+        restore={sheet.restore}
+        copy="The number of shots follows your layout."
+      >
+        <LayoutOptions state={state} send={send} close={sheet.close} />
+      </Sheet>
     </SafeAreaView>
   )
 }
 
 const s = StyleSheet.create({
-  page: {
-    flexGrow: 1,
-    paddingHorizontal: 18,
-    paddingBottom: 10,
-    gap: 10,
-    justifyContent: 'space-evenly',
-  },
-  nav: { alignItems: 'center', justifyContent: 'center', minHeight: 48 },
-  back: { position: 'absolute', left: 0, width: 48, height: 48, justifyContent: 'center' },
-  chevron: { color: color.ink, fontSize: 36 },
-  heading: { fontFamily: font.heading, fontSize: 28, color: color.ink, textAlign: 'center' },
-  stage: {
-    backgroundColor: color.stage,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 23,
-  },
+  page: { flexGrow: 1, paddingBottom: 5 },
+  stage: { justifyContent: 'center', alignItems: 'center' },
   mount: {
     backgroundColor: '#11100F',
-    height: '90%',
-    aspectRatio: 361 / 1080,
     transform: [{ rotate: '-3deg' }],
-    shadowColor: color.ink,
-    shadowOpacity: 0.36,
-    shadowRadius: 10,
-    shadowOffset: { width: 1, height: 7 },
+    shadowColor: '#241208',
+    shadowRadius: 7,
+    shadowOpacity: 0.32,
+    shadowOffset: { width: 0, height: 5 },
   },
-  curtain: { backgroundColor: '#671B20' },
-  ivory: { backgroundColor: color.cream },
-  red: { color: '#713A36' },
-  italic: { fontFamily: font.heading, fontSize: 22 },
   image: { width: '100%', height: '100%' },
   note: { fontSize: 15, fontFamily: font.normal, color: color.muted, textAlign: 'center' },
-  light: { color: color.cream },
-  row: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', gap: 5 },
+  row: { flexDirection: 'row', justifyContent: 'center', gap: 5, paddingTop: 6, marginBottom: 16 },
+  actions: {
+    flexDirection: 'row',
+    marginHorizontal: 17,
+    paddingTop: 10,
+    borderTopColor: '#4E291424',
+    borderTopWidth: 1,
+    marginBottom: 16,
+    marginTop: 'auto',
+  },
   shot: { alignItems: 'center', gap: 5 },
   outline: { padding: 2, borderRadius: 13, borderWidth: 2, borderColor: 'transparent' },
   thumb: { width: 72, height: 78, borderRadius: 9 },
   selected: { borderColor: color.primary },
-  label: { fontFamily: font.heading, fontSize: 16, color: color.ink },
+  label: { ...type.journal, fontSize: 15, color: '#685445', paddingHorizontal: 3 },
+  activeLabel: { ...type.display, letterSpacing: 0, color: '#8C211B' },
   icon: { height: 25, width: 25 },
-  action: { flex: 1, gap: 6, minHeight: 58, alignItems: 'center', justifyContent: 'center' },
-  actionText: { fontFamily: font.normal, fontSize: 14, color: color.muted, textAlign: 'center' },
-  cta: {
-    borderRadius: 27,
-    backgroundColor: color.primary,
-    minHeight: 54,
-    justifyContent: 'center',
-    alignItems: 'center',
+  action: { flex: 1, gap: 6, minHeight: 61, alignItems: 'center', justifyContent: 'center' },
+  actionText: {
+    fontFamily: font.normal,
+    fontSize: 15,
+    letterSpacing: -0.25,
+    color: '#573B33',
+    textAlign: 'center',
   },
-  ctaText: { fontFamily: font.bold, fontSize: 18, color: color.cream },
-  settings: { minHeight: 44, justifyContent: 'center' },
-  option: {
-    borderWidth: 2,
-    borderColor: color.stage,
-    paddingVertical: 16,
-    borderRadius: 16,
-    alignItems: 'center',
-    flex: 1,
-  },
-  sheet: {
-    backgroundColor: color.ivory,
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    padding: 22,
-    gap: 18,
-  },
-  scrim: { backgroundColor: '#18161488', flex: 1, justifyContent: 'flex-end' },
   zoom: { backgroundColor: '#181614EE', flex: 1, paddingVertical: 64 },
 })
