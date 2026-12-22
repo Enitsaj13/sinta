@@ -10,16 +10,22 @@ module.exports = {
     deploymentTarget: '17.0',
     supportsTablet: false,
     bundleIdentifier: process.env.SINTA_BUNDLE_ID || 'com.antinho.sinta',
-    ...(process.env.SINTA_TEAM_ID && { appleTeamId: process.env.SINTA_TEAM_ID }),
+    ...(process.env.SINTA_TEAM_ID && {
+      appleTeamId: process.env.SINTA_TEAM_ID,
+    }),
     infoPlist: {
       NSCameraUsageDescription:
         'Use the front or rear camera for your photobooth strip. Photos are processed on this iPhone.',
-      NSPhotoLibraryAddUsageDescription: 'Save your finished Sinta strip to Photos.',
+      NSPhotoLibraryAddUsageDescription:
+        'Save your finished Sinta strip to Photos.',
     },
   },
   plugins: [
     'expo-router',
-    ['expo-dev-client', { toolsButton: false, showMenuAtLaunch: false, skipOnboarding: true }],
+    [
+      'expo-dev-client',
+      { toolsButton: false, showMenuAtLaunch: false, skipOnboarding: true },
+    ],
     'expo-status-bar',
     './plugins/with-sinta-purchases',
     [
@@ -35,4 +41,11 @@ module.exports = {
       },
     ],
   ],
-}
+  expo: {
+    extra: {
+      eas: {
+        projectId: '1c9d6f66-9c9a-41fa-b13b-d6dcf2517dc9',
+      },
+    },
+  },
+};
