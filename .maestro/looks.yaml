@@ -1,0 +1,59 @@
+appId: com.antinho.sinta
+---
+- assertVisible: Review shots
+- tapOn:
+    text: "Edit strip.*"
+    retryTapIfNoChange: true
+- tapOn: Film
+- tapOn: Film library
+- assertVisible: Film library
+- assertVisible: "Linen, Pro"
+- takeScreenshot: .expo/p3-library
+- tapOn: "Manila, Pro"
+- assertVisible: "Manila is a Sinta Pro film."
+- tapOn: Cancel
+- tapOn: ".*Review"
+- tapOn:
+    text: Backdrop
+    retryTapIfNoChange: true
+- assertVisible: Compare
+- takeScreenshot: .expo/p3-backdrops
+- tapOn: "Sunset, Pro"
+- assertVisible: Use Sunset
+- tapOn: Try sepia
+- assertVisible: Undo sepia
+- tapOn: Compare
+- assertVisible: "Velvet versus Sunset"
+- swipe:
+    start: "50%, 42%"
+    end: "66%, 42%"
+    duration: 550
+- takeScreenshot: .expo/p3-compare
+- tapOn: Back to collection
+- tapOn: About backdrops
+- tapOn: Reset
+- assertVisible: Use Velvet
+- tapOn: Cancel
+- assertVisible: "Velvet film · Velvet · Trio"
+- tapOn:
+    text: Backdrop
+    retryTapIfNoChange: true
+- tapOn: Onyx
+- tapOn: Try sepia
+- assertVisible: Compare
+- tapOn: Use Onyx
+- extendedWaitUntil:
+    visible: "Sepia film · Onyx · Trio"
+    timeout: 30000
+- tapOn:
+    text: Backdrop
+    retryTapIfNoChange: true
+- tapOn: Undo sepia
+- tapOn: About backdrops
+- tapOn: Reset
+- tapOn: Undo sepia
+- assertVisible: Compare
+- tapOn: Use Velvet
+- extendedWaitUntil:
+    visible: "Velvet film · Velvet · Trio"
+    timeout: 30000

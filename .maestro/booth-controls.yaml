@@ -1,0 +1,34 @@
+appId: com.antinho.sinta
+---
+- tapOn: "Choose layout, Trio"
+- assertVisible: Choose a layout
+- tapOn: "Duo · 2 shots"
+- assertVisible: "Start Duo"
+- assertVisible: "Choose photos"
+- tapOn: "Camera controls, flash off"
+- tapOn: Screen flash
+- tapOn: Mirror shots
+- tapOn: Done
+- tapOn: Switch to rear camera
+- assertVisible: Live rear camera
+- assertVisible: "Camera controls, flash off"
+- tapOn: "Camera controls, flash off"
+- tapOn: Rear flash
+- tapOn: Done
+- assertVisible: "Camera controls, flash on"
+- tapOn: "Camera controls, flash on"
+- tapOn: Rear flash
+- tapOn: Done
+- assertVisible: "Camera controls, flash off"
+- tapOn: Switch to front camera
+- assertVisible: Live front camera
+- assertVisible: "Camera controls, flash on"
+- tapOn: "Camera controls, flash on"
+- tapOn: Screen flash
+- tapOn: Mirror shots
+- tapOn: Done
+- tapOn: "Choose layout, Duo"
+- tapOn: "Trio · 3 shots"
+- assertVisible: Start Trio
+- assertVisible: Switch to rear camera
+- assertVisible: "Camera controls, flash off"

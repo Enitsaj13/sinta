@@ -1,6 +1,13 @@
-import { films, walls, type Film, type Wall } from '../../domain/catalog'
+import type { Output } from '../../domain/printing'
+import { layouts, permitsRecipe, type Film, type Layout, type Wall } from '../../domain/catalog'
 
+import { requiresPro, type Edits, type Tab } from '../../domain/studio'
 export type Stage =
+  | 'picking'
+  | 'ordering'
+  | 'welcome'
+  | 'requesting'
+  | 'settings'
   | 'camera'
   | 'countdown'
   | 'developing'
@@ -9,15 +16,27 @@ export type Stage =
   | 'failed'
   | 'denied'
   | 'unavailable'
-  | 'saving'
-  | 'saved'
+
 export type Snapshot = {
+  restricted?: boolean
   revision: number
   session: string
   stage: Stage
+  imported: boolean
+  adding: boolean
+  tab: Tab | ''
+  edits: Edits
+  dateLabel: string
   film: Film
   wall: Wall
   timer: number
+  layout: Layout
+  flash: boolean
+  supportsRearFlash: boolean
+  rememberFilm: boolean
+  cameraAccess: 'Allowed' | 'Denied' | 'Restricted' | 'Not requested'
+  cameraPosition: 'front' | 'rear'
+  photoAccess: 'Add only' | 'Denied' | 'Restricted' | 'Not requested'
   seconds: number
   mirror: boolean
   replacing: boolean
@@ -30,13 +49,27 @@ export type Snapshot = {
   reveal: string
   strip: string
   shots: { id: string; uri: string }[]
+  output: Output
   allowanceUsed: boolean
   message: string
+  lowLight: boolean
   loaded: boolean
   requests: Partial<Record<Stage, number>>
 }
 export type Command =
   | 'open'
+  | 'useFree'
+  | 'photos'
+  | 'create'
+  | 'cancelImport'
+  | 'studio'
+  | 'edit'
+  | 'enter'
+  | 'settings'
+  | 'closeSettings'
+  | 'remember'
+  | 'layout'
+  | 'flash'
   | 'visible'
   | 'exit'
   | 'start'
@@ -46,14 +79,23 @@ export type Command =
   | 'cancel'
   | 'timer'
   | 'mirror'
+  | 'switchCamera'
   | 'film'
-  | 'wall'
+  | 'recipe'
   | 'select'
   | 'move'
   | 'retake'
   | 'save'
   | 'discard'
-  | 'back'
+  | 'share'
+  | 'collection'
+  | 'selectPrint'
+  | 'deletePrints'
+  | 'copies'
+  | 'repair'
+  | 'dismissExport'
+  | 'stopWaiting'
+  | 'clock'
 export type Send = (command: Command, value?: string) => void
 export type ScreenProps = { state: Snapshot; send: Send }
 
@@ -63,13 +105,19 @@ export function latest(previous: Snapshot | null, incoming: Snapshot) {
 export function canSave(s: Snapshot) {
   return (
     s.stage === 'review' &&
-    !s.allowanceUsed &&
+    (!s.allowanceUsed || s.output.pro) &&
+    s.output.status !== 'working' &&
     !s.replacing &&
     !!s.strip &&
-    films[s.film]?.entitlement === 'free' &&
-    walls[s.wall]?.entitlement === 'free' &&
-    s.shots.length === 3 &&
-    new Set(s.shots.map((shot) => shot.id)).size === 3 &&
+    permitsRecipe(
+      { layout: s.layout, film: s.film, wall: s.wall, paper: s.edits.paper },
+      s.output.pro ? 'pro' : 'free',
+    ) &&
+    (s.output.pro || !requiresPro(s.edits)) &&
+    s.count >= layouts[s.layout].shots &&
+    s.count <= 4 &&
+    s.shots.length === s.count &&
+    new Set(s.shots.map((shot) => shot.id)).size === s.count &&
     s.shots.every((shot) => !!shot.uri)
   )
 }

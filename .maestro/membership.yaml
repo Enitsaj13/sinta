@@ -1,0 +1,23 @@
+appId: com.antinho.sinta
+---
+- extendedWaitUntil:
+    visible: Review shots
+    timeout: 45000
+- tapOn:
+    text: "Edit strip.*"
+    retryTapIfNoChange: true
+- tapOn: Film
+- tapOn: Film library
+- tapOn: "Manila, Pro"
+- tapOn: Use Manila
+- assertVisible: Compare plans
+- takeScreenshot: .expo/p6-offer
+- tapOn: Compare plans
+- assertVisible: Exports per day
+- takeScreenshot: .expo/p6-compare
+- tapOn: Back
+- tapOn: Keep using Free
+- assertVisible: Use Manila
+- tapOn: Cancel
+- tapOn: ".*Review"
+- assertVisible: "Velvet film · Velvet · Trio"
