@@ -297,3 +297,7 @@ These are initial engineering targets for the trial. No device measurements have
 | Fidelity | One and two people, varied skin tones, loose hair, glasses, hands crossing, similar clothing/background colors, partial exits, low light, backlight and outdoors. Inspect video for flicker and stills at full size for spill, clipped faces, lost subjects and false foreground. Record failures by fixture. |
 | Memory and recovery | Repeat ten capture/edit/HD cycles. Demand no unbounded retained buffers, terminations or stale results. Simulate backgrounding, interruption, permission changes, missing masks, corrupt files, low storage and termination between write stages. |
 | Output and access | Verify all 16 layout/footer/size combinations, caption extremes, day rollover, simultaneous attempts, different share extensions, offline entitlement and revoked access. Use fixed fixtures for output comparisons and physical devices for system handoffs. |
+
+### EAS configuration correction · 24 December 2026
+
+- [x] Consolidate app settings under `expo` in `app.json` so GitHub builds resolve `ios.bundleIdentifier` as `com.antinho.sinta`. Preserve the linked EAS project ID. Verified with the installed `expo/config` resolver and `git diff --check`. A remote preview build remains unverified.
