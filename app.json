@@ -15,7 +15,8 @@
       "bundleIdentifier": "com.antinho.sinta",
       "infoPlist": {
         "NSCameraUsageDescription": "Use the front or rear camera for your photobooth strip. Photos are processed on this iPhone.",
-        "NSPhotoLibraryAddUsageDescription": "Save your finished Sinta strip to Photos."
+        "NSPhotoLibraryAddUsageDescription": "Save your finished Sinta strip to Photos.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "plugins": [
